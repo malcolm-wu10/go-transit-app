@@ -738,3 +738,34 @@ input[type="datetime-local"] {
 /* keep the alerts dropdown on top of the trip planner and inside narrow windows */
 .alerts-wrap { z-index: 25; }
 .alerts-panel { width: min(340px, calc(100vw - 24px)); }
+
+/* ---- Station popup + train facts ---------------------------------------- */
+.station-pop { font-family: sans-serif; font-size: 13px; line-height: 1.4; min-width: 220px; max-height: 340px; overflow-y: auto; }
+.station-pop .pop-title { font-weight: 700; font-size: 14px; padding-right: 14px; }
+.station-pop .pop-sub { font-size: 12px; color: var(--muted-text); margin-bottom: 6px; }
+.station-pop .pop-actions { display: flex; gap: 6px; margin: 6px 0 8px; }
+.station-pop .pop-btn {
+  flex: 1; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent, #0a6efc); background: transparent; color: var(--accent, #0a6efc);
+}
+.station-pop .pop-btn:hover, .station-pop .pop-btn:focus-visible { background: var(--accent, #0a6efc); color: #fff; outline: none; }
+.station-pop .pop-group { margin-bottom: 8px; }
+.station-pop .pop-label { font-size: 10.5px; letter-spacing: 0.05em; color: var(--muted-text); margin: 2px 0; }
+.station-pop .pop-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.station-pop .pop-chip { color: #fff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; }
+.station-pop .pop-line { font-size: 12.5px; }
+.station-pop .pop-muted { color: var(--muted-text); }
+.station-pop .pop-dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px solid var(--border, #ddd); font-size: 12.5px; }
+.station-pop .pop-time { font-variant-numeric: tabular-nums; min-width: 58px; font-weight: 600; }
+.station-pop .pop-to { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.station-pop .pop-delay { font-size: 11px; color: var(--muted-text); white-space: nowrap; }
+.station-pop .pop-delay.late { color: #e5322d; font-weight: 700; }
+.station-pop .pop-facilities summary { cursor: pointer; font-size: 12.5px; }
+.station-pop .pop-facilities ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+.maplibregl-popup-content { color: var(--text, #1a1a1a); background: var(--panel-bg, #fff); }
+
+.train-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0 0 8px; font-size: 12px; }
+.train-facts div { min-width: 0; }
+.train-facts .wide { grid-column: 1 / -1; }
+.train-facts dt { font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-text); }
+.train-facts dd { margin: 0; }

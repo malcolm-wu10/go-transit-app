@@ -56,6 +56,13 @@ export default function App() {
     setPickMode(null);
   }
 
+  // "From here" / "To here" buttons in station popups.
+  function handleStationAction(kind, point) {
+    if (kind === "origin") setOrigin(point);
+    else setDestination(point);
+    setSidebarOpen(true);
+  }
+
   function selectVehicle(id) {
     setSelectedVehicleId(id);
     setFollowVehicle(false);
@@ -91,6 +98,7 @@ export default function App() {
         mapLayers={mapLayers}
         colorMode={colorMode}
         followVehicleId={followVehicle ? selectedVehicleId : null}
+        onStationAction={handleStationAction}
       />
 
       <div className={`status-badge ${statusClass}`} role="status">

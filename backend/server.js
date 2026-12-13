@@ -6,6 +6,8 @@ import { WebSocketServer } from "ws";
 import fetch from "node-fetch";
 import { startPolling, pollAlerts } from "./services/gtfsRealtime.js";
 import { mockVehicles } from "./services/mockData.js";
+import { upcomingDepartures } from "./services/departures.js";
+import { createCache, fetchStopDetails, fetchTrainGlance, glanceKeyForTripId } from "./services/metrolinxApi.js";
 import { staticGtfsPlan } from "./services/gtfsSchedulePlanner.js";
 
 const PORT = process.env.PORT || 4000;
@@ -26,6 +28,9 @@ const wss = new WebSocketServer({ server: httpServer, path: "/ws/vehicles" });
 let latestVehicles = [];
 let latestVehiclesAt = null; // epoch ms of the last successful update
 let latestAlerts = [];
+let latestTripUpdates = [];
+let latestGlance = new Map(); // "LW-1041" -> train details (cars, schedule, position)
+const stopDetailsCache = createCache(6 * 60 * 60 * 1000); // station info rarely changes
 
 function broadcast(message) {
   const payload = JSON.stringify(message);
@@ -38,8 +43,17 @@ function vehiclesMessage() {
   return { type: "vehicles", data: latestVehicles, updatedAt: latestVehiclesAt };
 }
 
+// Attach Metrolinx train details (cars, schedule, previous/next station) to matching vehicles.
+function withTrainInfo(vehicles) {
+  if (latestGlance.size === 0) return vehicles;
+  return vehicles.map((v) => {
+    const info = latestGlance.get(glanceKeyForTripId(v.tripId));
+    return info ? { ...v, trainInfo: info } : v;
+  });
+}
+
 function broadcastVehicles(vehicles) {
-  latestVehicles = vehicles;
+  latestVehicles = withTrainInfo(vehicles);
   latestVehiclesAt = Date.now();
   broadcast(vehiclesMessage());
 }
@@ -71,9 +85,22 @@ if (LIVE_FEED_ENABLED) {
     apiKey: API_KEY,
     intervalMs: Number(process.env.POLL_INTERVAL_MS || 30000),
     onUpdate: broadcastVehicles,
+    onTripUpdates: (updates) => {
+      latestTripUpdates = updates;
+    },
     onError: (err) => console.error("[gtfs-rt] poll failed:", err.message),
   });
   console.log("[gtfs-rt] polling live Metrolinx feed");
+
+  const refreshGlance = async () => {
+    try {
+      latestGlance = await fetchTrainGlance(API_KEY);
+    } catch (err) {
+      console.error("[metrolinx] train details poll failed:", err.message);
+    }
+  };
+  refreshGlance();
+  setInterval(refreshGlance, 30_000);
 
   const alertUrls = [process.env.GTFS_RT_ALERTS_URL, process.env.GTFS_RT_UP_ALERTS_URL].filter(Boolean);
   if (alertUrls.length > 0) {
@@ -101,6 +128,29 @@ if (LIVE_FEED_ENABLED) {
 
 app.get("/api/vehicles", (_req, res) => {
   res.json({ vehicles: latestVehicles, live: LIVE_FEED_ENABLED, updatedAt: latestVehiclesAt });
+});
+
+const STOP_CODE = /^[A-Za-z0-9]{1,12}$/;
+
+app.get("/api/stops/:code", async (req, res) => {
+  const { code } = req.params;
+  if (!STOP_CODE.test(code)) return res.status(400).json({ error: "Invalid stop code" });
+  if (!LIVE_FEED_ENABLED) return res.status(503).json({ error: "Station details need the live Metrolinx connection." });
+
+  try {
+    const details = await stopDetailsCache.get(code.toUpperCase(), () => fetchStopDetails(code, API_KEY));
+    if (!details) return res.status(404).json({ error: "Station not found" });
+    res.json(details);
+  } catch (err) {
+    console.error("[metrolinx] stop details failed:", err.message);
+    res.status(502).json({ error: "Could not load station details right now." });
+  }
+});
+
+app.get("/api/stops/:code/departures", (req, res) => {
+  const { code } = req.params;
+  if (!STOP_CODE.test(code)) return res.status(400).json({ error: "Invalid stop code" });
+  res.json({ departures: upcomingDepartures(latestTripUpdates, code), updatedAt: latestVehiclesAt });
 });
 
 app.get("/api/alerts", (_req, res) => {

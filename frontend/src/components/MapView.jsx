@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import stopsData from "../data/generated/stops.json";
 import { delayColor, delayLabel, delayMinutes, isRailRoute, lineCodeOf } from "../lib/vehicles.js";
 import { lineColor, linesGeoJson } from "../lib/lineInfo.js";
+import { createStationPopup } from "../lib/stationPopup.js";
 
 const MAP_STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
@@ -370,12 +371,14 @@ export default function MapView({
   mapLayers,
   colorMode = "line",
   followVehicleId = null,
+  onStationAction,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const popupRef = useRef(null);
   const appliedThemeRef = useRef(theme);
   const onSelectVehicleRef = useRef(onSelectVehicle);
+  const onStationActionRef = useRef(onStationAction);
 
   const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null, colorMode: "line", dark: theme === "dark" });
   const displayedPositionsRef = useRef(new Map()); // vehicle id -> [lon, lat] currently drawn
@@ -394,6 +397,10 @@ export default function MapView({
   useEffect(() => {
     onSelectVehicleRef.current = onSelectVehicle;
   }, [onSelectVehicle]);
+
+  useEffect(() => {
+    onStationActionRef.current = onStationAction;
+  }, [onStationAction]);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -498,26 +505,28 @@ export default function MapView({
     map.on("mouseleave", "stations-rail-layer", stationLeaveHandler);
     map.on("mouseleave", "stations-bus-layer", stationLeaveHandler);
 
-    const stationInfoPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true });
+    const stationInfoPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "320px" });
     const stationClickHandler = (e) => {
       const feature = e.features[0];
+      const { id, name } = feature.properties;
       const routes = JSON.parse(feature.properties.routesJson || "[]");
-      const rail = routes.filter((r) => r.type === 2);
-      const bus = routes.filter((r) => r.type !== 2);
+      const coordinates = feature.geometry.coordinates.slice();
 
-      const chip = (r) =>
-        `<span style="display:inline-block;margin:2px;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${escapeHtml(r.color)}">${escapeHtml(r.shortName)}</span>`;
+      const view = createStationPopup({
+        id,
+        name,
+        routes,
+        coordinates,
+        onSetOrigin: (point) => onStationActionRef.current?.("origin", point),
+        onSetDestination: (point) => onStationActionRef.current?.("destination", point),
+      });
+      stationInfoPopup.setLngLat(coordinates).setDOMContent(view.root).addTo(map);
 
-      stationInfoPopup
-        .setLngLat(feature.geometry.coordinates)
-        .setHTML(
-          `<div style="font-family:sans-serif;font-size:13px;max-width:220px">
-            <div style="font-weight:700;margin-bottom:6px">${escapeHtml(feature.properties.name)}</div>
-            ${rail.length ? `<div style="margin-bottom:4px"><div style="font-size:11px;color:var(--muted-text);margin-bottom:2px">RAIL</div>${rail.map(chip).join("")}</div>` : ""}
-            ${bus.length ? `<div><div style="font-size:11px;color:var(--muted-text);margin-bottom:2px">BUS</div>${bus.map(chip).join("")}</div>` : ""}
-          </div>`
-        )
-        .addTo(map);
+      // Live details + departures come from our backend; the popup is already usable without them.
+      const code = encodeURIComponent(id);
+      const json = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      json(`/api/stops/${code}`).then((details) => details && view.fill({ details }));
+      json(`/api/stops/${code}/departures`).then((d) => d && view.fill({ departures: d.departures }));
     };
     map.on("click", "stations-rail-layer", stationClickHandler);
     map.on("click", "stations-bus-layer", stationClickHandler);
