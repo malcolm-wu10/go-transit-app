@@ -39,6 +39,13 @@ export function delayColor(minutes) {
   return "#2e9e4f";
 }
 
+/** GTFS-RT current_status: 1 = stopped at a stop, 0 = arriving, otherwise in motion. */
+export function vehicleStatus(vehicle) {
+  if (vehicle?.currentStatus === 1) return "At station";
+  if (vehicle?.currentStatus === 0) return "Arriving at station";
+  return "In motion";
+}
+
 export const DEFAULT_FILTERS = {
   showVehicles: true,
   trains: true,
