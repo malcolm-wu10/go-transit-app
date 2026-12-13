@@ -69,7 +69,21 @@ function normalizeTripUpdate(entity) {
   };
 }
 
-export async function pollOnce({ vehicleUrl, tripUpdatesUrl, apiKey }) {
+/**
+ * Polls every configured feed (e.g. GO and UP Express) and returns one merged list.
+ * If one feed fails the others still come through; it only throws when all fail.
+ */
+export async function pollOnce({ feeds, apiKey }) {
+  const results = await Promise.allSettled(feeds.map((f) => pollFeed({ ...f, apiKey })));
+  const ok = results.filter((r) => r.status === "fulfilled");
+  if (ok.length === 0) throw results[0].reason;
+  results
+    .filter((r) => r.status === "rejected")
+    .forEach((r) => console.error("[gtfs-rt] one feed failed:", r.reason.message));
+  return ok.flatMap((r) => r.value);
+}
+
+async function pollFeed({ vehicleUrl, tripUpdatesUrl, apiKey }) {
   const [vehicleEntities, tripEntities] = await Promise.all([
     fetchFeed(vehicleUrl, apiKey),
     tripUpdatesUrl ? fetchFeed(tripUpdatesUrl, apiKey) : Promise.resolve([]),
@@ -93,13 +107,13 @@ export async function pollOnce({ vehicleUrl, tripUpdatesUrl, apiKey }) {
  * Starts an interval that polls Metrolinx and calls onUpdate(vehicles) each time.
  * Returns a stop() function.
  */
-export function startPolling({ vehicleUrl, tripUpdatesUrl, apiKey, intervalMs, onUpdate, onError }) {
+export function startPolling({ feeds, apiKey, intervalMs, onUpdate, onError }) {
   let stopped = false;
 
   const tick = async () => {
     if (stopped) return;
     try {
-      const vehicles = await pollOnce({ vehicleUrl, tripUpdatesUrl, apiKey });
+      const vehicles = await pollOnce({ feeds, apiKey });
       onUpdate(vehicles);
     } catch (err) {
       onError?.(err);
@@ -113,4 +127,54 @@ export function startPolling({ vehicleUrl, tripUpdatesUrl, apiKey, intervalMs, o
   return () => {
     stopped = true;
   };
+}
+
+// --- Service alerts ---------------------------------------------------------
+
+const EFFECT_SEVERITY = {
+  NO_SERVICE: "high",
+  SIGNIFICANT_DELAYS: "high",
+  REDUCED_SERVICE: "high",
+  DETOUR: "medium",
+  MODIFIED_SERVICE: "medium",
+  ADDITIONAL_SERVICE: "info",
+};
+
+function pickText(translated) {
+  const list = translated?.translation ?? [];
+  return (list.find((t) => t.language === "en") ?? list[0])?.text ?? "";
+}
+
+export function normalizeAlert(entity) {
+  const a = entity.alert;
+  if (!a) return null;
+
+  const effect = transitRealtime.Alert.Effect[a.effect] ?? "UNKNOWN_EFFECT";
+  const entities = a.informedEntity ?? [];
+  const period = a.activePeriod?.[0];
+
+  return {
+    id: entity.id,
+    headline: pickText(a.headerText),
+    description: pickText(a.descriptionText),
+    effect,
+    cause: transitRealtime.Alert.Cause[a.cause] ?? "UNKNOWN_CAUSE",
+    severity: EFFECT_SEVERITY[effect] ?? "info",
+    routeIds: [...new Set(entities.map((e) => e.routeId).filter(Boolean))],
+    stopIds: [...new Set(entities.map((e) => e.stopId).filter(Boolean))],
+    start: period?.start ? Number(period.start) : null,
+    end: period?.end ? Number(period.end) : null,
+  };
+}
+
+/** Fetches every alert feed and returns one merged, normalized list (high severity first). */
+export async function pollAlerts({ urls, apiKey }) {
+  const results = await Promise.allSettled(urls.map((u) => fetchFeed(u, apiKey)));
+  const ok = results.filter((r) => r.status === "fulfilled");
+  if (ok.length === 0) throw results[0].reason;
+  const order = { high: 0, medium: 1, info: 2 };
+  return ok
+    .flatMap((r) => r.value.map(normalizeAlert))
+    .filter((a) => a && a.headline)
+    .sort((x, y) => order[x.severity] - order[y.severity]);
 }
