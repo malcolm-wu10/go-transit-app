@@ -198,6 +198,7 @@ export default function TripPlannerSidebar({
   onPlanReady,
   mapLayers,
   onToggleMapLayer,
+  liveControls,
 }) {
   const [timeMode, setTimeMode] = useState("depart"); // "depart" | "arrive"
   const [transportPreference, setTransportPreference] = useState("any"); // "any" | "rail" | "bus"
@@ -225,6 +226,15 @@ export default function TripPlannerSidebar({
     return Number.isNaN(parsed.getTime())
       ? "Choose date and time"
       : parsed.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function leaveNow() {
+    const now = new Date();
+    const offset = now.getTimezoneOffset() * 60000;
+    // datetime-local style value in the user's local time: YYYY-MM-DDTHH:MM
+    setDateTime(new Date(now.getTime() - offset).toISOString().slice(0, 16));
+    setTimeMode("depart");
+    setDateMenuOpen(false);
   }
 
   function localDateString() {
@@ -388,6 +398,9 @@ export default function TripPlannerSidebar({
               Arrive by
             </button>
           </div>
+          <button type="button" className="leave-now" onClick={leaveNow}>
+            Leave now
+          </button>
           <button
             type="button"
             className={`date-time-trigger ${dateTime ? "has-value" : ""}`}
@@ -447,6 +460,8 @@ export default function TripPlannerSidebar({
           {loading ? <><span className="planning-spinner" aria-hidden="true" /> Planning…</> : "Find fastest trip"}
         </button>
 
+        {liveControls}
+
         <div className="map-layer-menu">
           <div className="map-layer-title">Map layers</div>
           <label className="layer-toggle">
@@ -480,6 +495,22 @@ export default function TripPlannerSidebar({
               onChange={() => onToggleMapLayer?.("tripRoute")}
             />
             <span>Selected trip</span>
+          </label>
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={mapLayers?.stationNames ?? false}
+              onChange={() => onToggleMapLayer?.("stationNames")}
+            />
+            <span>Station names (zoom in)</span>
+          </label>
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={mapLayers?.vehicleLabels ?? false}
+              onChange={() => onToggleMapLayer?.("vehicleLabels")}
+            />
+            <span>Vehicle labels (zoom in)</span>
           </label>
         </div>
 

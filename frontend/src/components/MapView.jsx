@@ -3,6 +3,8 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import linesGeoJson from "../data/generated/lines.json";
 import stopsData from "../data/generated/stops.json";
+import { delayColor, delayLabel, delayMinutes, isRailRoute, lineCodeOf } from "../lib/vehicles.js";
+import { lineColor } from "../lib/lineInfo.js";
 
 const MAP_STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
@@ -36,45 +38,51 @@ const stationsGeoJson = {
   })),
 };
 
-function routeColor(routeId) {
-  const colors = {
-    LW: "#1f8a3b",
-    LE: "#1f8a3b",
-    MI: "#7a4fa3",
-    KI: "#00a1de",
-    BR: "#f4a900",
-    RH: "#8b5e3c",
-    ST: "#e01f26",
-    UP: "#00a99d",
-  };
-  // Live feed route IDs carry a schedule-version prefix (e.g. "11260127-LW"); match on the line code.
-  const lineCode = routeId?.split("-").pop();
-  return colors[lineCode] || "#999999";
+const SELECTED_COLOR = "#ff2d55";
+const MOVE_DURATION_MS = 1500;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-function buildVehicleFeatures(vehicles, selectedVehicleId) {
-  return vehicles.map((v) => ({
-    type: "Feature",
-    geometry: { type: "Point", coordinates: [v.longitude, v.latitude] },
-    properties: {
-      id: v.id,
-      vehicleLabel: v.vehicleLabel,
-      routeId: v.routeId,
-      speed: v.speed,
-      color: v.id === selectedVehicleId ? "#ff2d55" : routeColor(v.routeId),
-      arrivalDelay: v.tripUpdate?.stopTimeUpdates?.[0]?.arrivalDelay ?? null,
-    },
-  }));
+function vehicleColor(v, colorMode, delay) {
+  return colorMode === "delay" ? delayColor(delay) : lineColor(v.routeId);
+}
+
+function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf) {
+  return vehicles.map((v) => {
+    const delay = delayMinutes(v);
+    const selected = v.id === selectedVehicleId;
+    return {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: positionOf ? positionOf(v) : [v.longitude, v.latitude] },
+      properties: {
+        id: v.id,
+        vehicleLabel: v.vehicleLabel,
+        shortLabel: isRailRoute(v.routeId) ? lineCodeOf(v.routeId) : String(v.vehicleLabel ?? "").split(" ")[0],
+        routeId: v.routeId,
+        speed: v.speed,
+        selected,
+        color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay),
+        delayMin: delay,
+      },
+    };
+  });
 }
 
 function emptyCollection() {
   return { type: "FeatureCollection", features: [] };
 }
 
-function vehicleCollection(vehiclesData) {
+function vehicleCollection(vehiclesData, positionOf) {
   return {
     type: "FeatureCollection",
-    features: buildVehicleFeatures(vehiclesData.vehicles, vehiclesData.selectedVehicleId),
+    features: buildVehicleFeatures(
+      vehiclesData.vehicles,
+      vehiclesData.selectedVehicleId,
+      vehiclesData.colorMode,
+      positionOf
+    ),
   };
 }
 
@@ -145,6 +153,8 @@ function applyMapLayerVisibility(map, mapLayers) {
     goStations: mapLayers?.goStations ?? true,
     busStops: mapLayers?.busStops ?? true,
     tripRoute: mapLayers?.tripRoute ?? true,
+    vehicleLabels: mapLayers?.vehicleLabels ?? false,
+    stationNames: mapLayers?.stationNames ?? false,
   };
 
   for (const layerId of ["go-lines-casing", "go-lines-layer", "go-lines-labels"]) {
@@ -159,6 +169,9 @@ function applyMapLayerVisibility(map, mapLayers) {
     ["trip-route-layer", visibility.tripRoute],
     ["trip-route-approx-layer", visibility.tripRoute],
     ["trip-stop-layer", visibility.tripRoute],
+    ["vehicles-labels", visibility.vehicleLabels],
+    ["stations-labels-rail", visibility.stationNames && visibility.goStations],
+    ["stations-labels-bus", visibility.stationNames && visibility.busStops],
   ]) {
     if (map.getLayer?.(layerId)) {
       map.setLayoutProperty(layerId, "visibility", isEnabled ? "visible" : "none");
@@ -250,7 +263,7 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
         type: "circle",
         source: "vehicles",
         paint: {
-          "circle-radius": 7,
+          "circle-radius": ["case", ["get", "selected"], 10, 7],
           "circle-color": ["get", "color"],
           "circle-stroke-width": 2,
           "circle-stroke-color": halo,
@@ -293,6 +306,54 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
     }
 
     ensureLineLabelLayer(map, currentTheme);
+
+    const textPaint = {
+      "text-color": currentTheme === "dark" ? "#f1f1f1" : "#1b1b1b",
+      "text-halo-color": halo,
+      "text-halo-width": 1.6,
+    };
+    const font = labelFont(map);
+    for (const [id, isRail, minzoom] of [
+      ["stations-labels-rail", true, 9.5],
+      ["stations-labels-bus", false, 13],
+    ]) {
+      if (map.getLayer(id)) continue;
+      map.addLayer({
+        id,
+        type: "symbol",
+        source: "stations",
+        minzoom,
+        filter: ["==", ["get", "isRail"], isRail],
+        layout: {
+          "text-field": ["get", "name"],
+          "text-size": isRail ? 11 : 10,
+          "text-font": font,
+          "text-offset": [0, 1.1],
+          "text-anchor": "top",
+          "text-optional": true,
+          "visibility": "none",
+        },
+        paint: textPaint,
+      });
+    }
+    if (!map.getLayer("vehicles-labels")) {
+      map.addLayer({
+        id: "vehicles-labels",
+        type: "symbol",
+        source: "vehicles",
+        minzoom: 10,
+        layout: {
+          "text-field": ["get", "shortLabel"],
+          "text-size": 10,
+          "text-font": font,
+          "text-offset": [0, -1.4],
+          "text-anchor": "bottom",
+          "text-optional": true,
+          "visibility": "none",
+        },
+        paint: textPaint,
+      });
+    }
   } catch (err) {
     console.warn("Could not add GO map overlays", err);
   }
@@ -307,6 +368,8 @@ export default function MapView({
   onPickPoint,
   theme,
   mapLayers,
+  colorMode = "line",
+  followVehicleId = null,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -314,7 +377,9 @@ export default function MapView({
   const appliedThemeRef = useRef(theme);
   const onSelectVehicleRef = useRef(onSelectVehicle);
 
-  const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null });
+  const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null, colorMode: "line" });
+  const displayedPositionsRef = useRef(new Map()); // vehicle id -> [lon, lat] currently drawn
+  const animationRef = useRef(null);
   const tripGeoJsonRef = useRef(null);
   const themeRef = useRef(theme);
   const mapLayersRef = useRef({
@@ -322,6 +387,8 @@ export default function MapView({
     busStops: true,
     trainLines: true,
     tripRoute: true,
+    vehicleLabels: false,
+    stationNames: false,
   });
 
   useEffect(() => {
@@ -338,6 +405,8 @@ export default function MapView({
       busStops: Boolean(mapLayers?.busStops ?? true),
       trainLines: Boolean(mapLayers?.trainLines ?? true),
       tripRoute: Boolean(mapLayers?.tripRoute ?? true),
+      vehicleLabels: Boolean(mapLayers?.vehicleLabels ?? false),
+      stationNames: Boolean(mapLayers?.stationNames ?? false),
     };
 
     const map = mapRef.current;
@@ -353,6 +422,7 @@ export default function MapView({
       zoom: 9,
     });
     mapRef.current = map;
+    if (import.meta.env.DEV) window.__goMap = map; // dev-only handle for console debugging
 
     const paintOverlays = () => {
       if (!map || !map.isStyleLoaded()) {
@@ -382,16 +452,14 @@ export default function MapView({
       const feature = e.features[0];
       const p = feature.properties;
 
-      const delayMin = p.arrivalDelay != null ? Math.round(p.arrivalDelay / 60) : null;
-      const delayText =
-        delayMin == null ? "" : delayMin > 0 ? `${delayMin} min late` : delayMin < 0 ? `${Math.abs(delayMin)} min early` : "On time";
+      const delayText = delayLabel(p.delayMin == null || p.delayMin === "null" ? null : Number(p.delayMin));
 
       popup
         .setLngLat(feature.geometry.coordinates)
         .setHTML(
           `<div style="font-family:sans-serif;font-size:13px;line-height:1.4">
-              <strong>${p.vehicleLabel}</strong><br/>
-              Route: ${p.routeId ?? "—"}<br/>
+              <strong>${escapeHtml(p.vehicleLabel)}</strong><br/>
+              Route: ${escapeHtml(lineCodeOf(p.routeId) || "—")}<br/>
               ${delayText ? `${delayText}<br/>` : ""}
               Speed: ${p.speed ? Math.round(p.speed) + " km/h" : "—"}
             </div>`
@@ -416,7 +484,7 @@ export default function MapView({
       stationPopup
         .setLngLat(feature.geometry.coordinates)
         .setHTML(
-          `<div style="font-family:sans-serif;font-size:13px;font-weight:600">${feature.properties.name}</div>`
+          `<div style="font-family:sans-serif;font-size:13px;font-weight:600">${escapeHtml(feature.properties.name)}</div>`
         )
         .addTo(map);
     };
@@ -438,13 +506,13 @@ export default function MapView({
       const bus = routes.filter((r) => r.type !== 2);
 
       const chip = (r) =>
-        `<span style="display:inline-block;margin:2px;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${r.color}">${r.shortName}</span>`;
+        `<span style="display:inline-block;margin:2px;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${escapeHtml(r.color)}">${escapeHtml(r.shortName)}</span>`;
 
       stationInfoPopup
         .setLngLat(feature.geometry.coordinates)
         .setHTML(
           `<div style="font-family:sans-serif;font-size:13px;max-width:220px">
-            <div style="font-weight:700;margin-bottom:6px">${feature.properties.name}</div>
+            <div style="font-weight:700;margin-bottom:6px">${escapeHtml(feature.properties.name)}</div>
             ${rail.length ? `<div style="margin-bottom:4px"><div style="font-size:11px;color:#666;margin-bottom:2px">RAIL</div>${rail.map(chip).join("")}</div>` : ""}
             ${bus.length ? `<div><div style="font-size:11px;color:#666;margin-bottom:2px">BUS</div>${bus.map(chip).join("")}</div>` : ""}
           </div>`
@@ -462,6 +530,7 @@ export default function MapView({
 
     return () => {
       map.off("style.load", paintOverlays);
+      cancelAnimationFrame(animationRef.current);
       map.remove();
     };
   }, []);
@@ -491,11 +560,45 @@ export default function MapView({
   }, [theme]);
 
   useEffect(() => {
-    vehiclesDataRef.current = { vehicles, selectedVehicleId };
+    vehiclesDataRef.current = { vehicles, selectedVehicleId, colorMode };
     const map = mapRef.current;
-    if (!map || !map.getSource("vehicles")) return;
-    map.getSource("vehicles").setData(vehicleCollection(vehiclesDataRef.current));
-  }, [vehicles, selectedVehicleId]);
+    const source = map?.getSource("vehicles");
+    if (!source) return;
+
+    // Glide vehicles from where they were drawn to their new positions instead of jumping.
+    cancelAnimationFrame(animationRef.current);
+    const from = new Map(displayedPositionsRef.current);
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const startedAt = performance.now();
+
+    const frame = (now) => {
+      const t = reduceMotion ? 1 : Math.min(1, (now - startedAt) / MOVE_DURATION_MS);
+      const eased = 1 - (1 - t) * (1 - t);
+      const next = new Map();
+      source.setData(
+        vehicleCollection(vehiclesDataRef.current, (v) => {
+          const target = [v.longitude, v.latitude];
+          const start = from.get(v.id);
+          const position = start
+            ? [start[0] + (target[0] - start[0]) * eased, start[1] + (target[1] - start[1]) * eased]
+            : target;
+          next.set(v.id, position);
+          return position;
+        })
+      );
+      displayedPositionsRef.current = next;
+      if (t < 1) animationRef.current = requestAnimationFrame(frame);
+    };
+    animationRef.current = requestAnimationFrame(frame);
+  }, [vehicles, selectedVehicleId, colorMode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !followVehicleId) return;
+    const v = vehicles.find((x) => x.id === followVehicleId);
+    if (!v) return;
+    map.easeTo({ center: [v.longitude, v.latitude], zoom: Math.max(map.getZoom(), 12), duration: MOVE_DURATION_MS });
+  }, [vehicles, followVehicleId]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -4,7 +4,7 @@ import cors from "cors";
 import { createServer } from "http";
 import { WebSocketServer } from "ws";
 import fetch from "node-fetch";
-import { startPolling } from "./services/gtfsRealtime.js";
+import { startPolling, pollAlerts } from "./services/gtfsRealtime.js";
 import { mockVehicles } from "./services/mockData.js";
 import { staticGtfsPlan } from "./services/gtfsSchedulePlanner.js";
 
@@ -24,27 +24,69 @@ const httpServer = createServer(app);
 const wss = new WebSocketServer({ server: httpServer, path: "/ws/vehicles" });
 
 let latestVehicles = [];
+let latestVehiclesAt = null; // epoch ms of the last successful update
+let latestAlerts = [];
 
-function broadcastVehicles(vehicles) {
-  latestVehicles = vehicles;
-  const payload = JSON.stringify({ type: "vehicles", data: vehicles });
+function broadcast(message) {
+  const payload = JSON.stringify(message);
   wss.clients.forEach((client) => {
     if (client.readyState === client.OPEN) client.send(payload);
   });
 }
 
+function vehiclesMessage() {
+  return { type: "vehicles", data: latestVehicles, updatedAt: latestVehiclesAt };
+}
+
+function broadcastVehicles(vehicles) {
+  latestVehicles = vehicles;
+  latestVehiclesAt = Date.now();
+  broadcast(vehiclesMessage());
+}
+
+function broadcastAlerts(alerts) {
+  latestAlerts = alerts;
+  broadcast({ type: "alerts", data: alerts });
+}
+
 // --- Live vehicle feed -----------------------------------------------------
 
 if (LIVE_FEED_ENABLED) {
+  const feeds = [
+    {
+      vehicleUrl: process.env.GTFS_RT_VEHICLE_POSITIONS_URL,
+      tripUpdatesUrl: process.env.GTFS_RT_TRIP_UPDATES_URL,
+    },
+  ];
+  // UP Express has its own feed; optional so older .env files keep working.
+  if (process.env.GTFS_RT_UP_VEHICLE_POSITIONS_URL) {
+    feeds.push({
+      vehicleUrl: process.env.GTFS_RT_UP_VEHICLE_POSITIONS_URL,
+      tripUpdatesUrl: process.env.GTFS_RT_UP_TRIP_UPDATES_URL,
+    });
+  }
+
   startPolling({
-    vehicleUrl: process.env.GTFS_RT_VEHICLE_POSITIONS_URL,
-    tripUpdatesUrl: process.env.GTFS_RT_TRIP_UPDATES_URL,
+    feeds,
     apiKey: API_KEY,
     intervalMs: Number(process.env.POLL_INTERVAL_MS || 30000),
     onUpdate: broadcastVehicles,
     onError: (err) => console.error("[gtfs-rt] poll failed:", err.message),
   });
   console.log("[gtfs-rt] polling live Metrolinx feed");
+
+  const alertUrls = [process.env.GTFS_RT_ALERTS_URL, process.env.GTFS_RT_UP_ALERTS_URL].filter(Boolean);
+  if (alertUrls.length > 0) {
+    const refreshAlerts = async () => {
+      try {
+        broadcastAlerts(await pollAlerts({ urls: alertUrls, apiKey: API_KEY }));
+      } catch (err) {
+        console.error("[gtfs-rt] alerts poll failed:", err.message);
+      }
+    };
+    refreshAlerts();
+    setInterval(refreshAlerts, 60_000);
+  }
 } else {
   const reason = !HAS_API_KEY
     ? "GO_API_KEY is not configured with a real value."
@@ -58,7 +100,11 @@ if (LIVE_FEED_ENABLED) {
 }
 
 app.get("/api/vehicles", (_req, res) => {
-  res.json({ vehicles: latestVehicles, live: LIVE_FEED_ENABLED });
+  res.json({ vehicles: latestVehicles, live: LIVE_FEED_ENABLED, updatedAt: latestVehiclesAt });
+});
+
+app.get("/api/alerts", (_req, res) => {
+  res.json({ alerts: latestAlerts });
 });
 
 // --- Trip planning (proxies to a self-hosted OpenTripPlanner instance) -----
@@ -111,7 +157,8 @@ app.get("/api/plan", async (req, res) => {
 });
 
 wss.on("connection", (socket) => {
-  socket.send(JSON.stringify({ type: "vehicles", data: latestVehicles }));
+  socket.send(JSON.stringify(vehiclesMessage()));
+  socket.send(JSON.stringify({ type: "alerts", data: latestAlerts }));
 });
 
 httpServer.listen(PORT, () => {

@@ -31,7 +31,9 @@ html, body, #root {
 .status-badge {
   position: absolute;
   top: 12px;
-  left: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
   z-index: 8;
   background: rgba(20, 20, 20, 0.75);
   color: #fff;
@@ -595,4 +597,108 @@ input[type="datetime-local"] {
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+/* ---- Live status, filters, alerts, vehicle panel ---------------------- */
+.status-badge.warn { background: rgba(120, 90, 0, 0.88); }
+.status-badge.stale { background: rgba(160, 30, 30, 0.9); }
+
+.vehicle-filters .map-layer-title { display: flex; justify-content: space-between; align-items: baseline; }
+.filter-count { font-weight: 400; font-size: 11px; color: var(--muted-text); }
+.layer-toggle input:disabled + span { opacity: 0.45; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.line-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 4px; font: inherit; font-size: 11px;
+  color: var(--text); background: var(--field-bg);
+  border: 1.5px solid var(--chip-color); border-radius: 14px; cursor: pointer;
+}
+.line-chip .chip-code {
+  background: var(--chip-color); color: #fff; font-weight: 700;
+  padding: 1px 6px; border-radius: 10px; font-size: 10px;
+}
+.line-chip.off { opacity: 0.45; border-style: dashed; }
+.line-chip.off .chip-code { background: var(--muted-text); }
+.line-chip:disabled { opacity: 0.35; cursor: not-allowed; }
+.line-chip:focus-visible, .follow-btn:focus-visible, .reset-filters:focus-visible,
+.color-mode button:focus-visible, .leave-now:focus-visible, .alert-item button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.color-mode { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted-text); }
+.color-mode button {
+  font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--field-bg); color: var(--text);
+}
+.color-mode button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.delay-legend { font-size: 11px; color: var(--muted-text); margin-top: 6px; }
+.delay-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 6px; vertical-align: middle; }
+.reset-filters {
+  margin-top: 8px; font: inherit; font-size: 12px; background: none; border: none;
+  color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0;
+}
+
+.leave-now {
+  display: block; margin: 0 0 6px auto; font: inherit; font-size: 12px; padding: 2px 10px;
+  background: none; border: 1px solid var(--border); border-radius: 12px;
+  color: var(--accent); cursor: pointer;
+}
+
+/* alerts */
+.alerts-wrap { position: absolute; top: 12px; right: 112px; z-index: 9; }
+.alerts-wrap .alerts-toggle { position: static; display: inline-flex; align-items: center; gap: 6px; }
+.alerts-count {
+  background: #777; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 1px 7px;
+}
+.alerts-count.hot { background: #e5322d; }
+.alerts-panel {
+  position: absolute; top: 44px; right: 0; width: 340px; max-height: 60vh; overflow-y: auto;
+  background: var(--panel-bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); padding: 10px;
+}
+.alerts-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.alerts-head label { font-size: 12px; color: var(--muted-text); }
+.alerts-empty { font-size: 13px; color: var(--muted-text); margin: 6px 0; }
+.alerts-panel ul { list-style: none; margin: 0; padding: 0; }
+.alert-item { border-left: 4px solid #999; margin-bottom: 6px; background: var(--field-bg); border-radius: 0 6px 6px 0; }
+.alert-item.sev-high { border-left-color: #e5322d; }
+.alert-item.sev-medium { border-left-color: #f5a300; }
+.alert-item button {
+  display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px;
+  background: none; border: none; color: inherit; padding: 7px 9px; cursor: pointer;
+}
+.alert-sev { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-text); }
+.alert-headline { display: block; font-weight: 600; }
+.alert-lines i {
+  display: inline-block; font-style: normal; font-size: 10px; font-weight: 700; margin: 4px 4px 0 0;
+  padding: 0 6px; border-radius: 8px; background: var(--border); color: var(--text);
+}
+.alert-desc { margin: 0; padding: 0 9px 9px; font-size: 12px; color: var(--muted-text); }
+
+/* vehicle details */
+.vehicle-panel {
+  position: absolute; right: 12px; bottom: 36px; z-index: 9; width: 250px;
+  background: var(--panel-bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); padding: 12px 14px;
+}
+.vehicle-panel-close {
+  position: absolute; top: 6px; right: 8px; background: none; border: none;
+  font-size: 20px; line-height: 1; color: var(--muted-text); cursor: pointer;
+}
+.vehicle-panel-title { display: flex; align-items: center; gap: 8px; padding-right: 18px; font-size: 14px; }
+.vehicle-badge { color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; flex: none; }
+.vehicle-panel-meta { display: flex; gap: 12px; margin: 6px 0 8px; font-size: 12px; color: var(--muted-text); }
+.vehicle-panel-meta .late { color: #e5322d; font-weight: 700; }
+.next-stops { list-style: none; margin: 0 0 10px; padding: 0; font-size: 12px; }
+.next-stops li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-top: 1px solid var(--border); }
+.next-stops time { color: var(--muted-text); white-space: nowrap; }
+.follow-btn {
+  width: 100%; font: inherit; font-size: 12.5px; padding: 6px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--field-bg); color: var(--accent);
+}
+.follow-btn.active { background: var(--accent); color: var(--accent-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .trip-sidebar, .sidebar-tab { transition: none; }
 }
