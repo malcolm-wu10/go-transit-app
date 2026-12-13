@@ -1,10 +1,9 @@
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import linesGeoJson from "../data/generated/lines.json";
 import stopsData from "../data/generated/stops.json";
 import { delayColor, delayLabel, delayMinutes, isRailRoute, lineCodeOf } from "../lib/vehicles.js";
-import { lineColor } from "../lib/lineInfo.js";
+import { lineColor, linesGeoJson } from "../lib/lineInfo.js";
 
 const MAP_STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
@@ -45,11 +44,11 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-function vehicleColor(v, colorMode, delay) {
-  return colorMode === "delay" ? delayColor(delay) : lineColor(v.routeId);
+function vehicleColor(v, colorMode, delay, dark) {
+  return colorMode === "delay" ? delayColor(delay) : lineColor(v.routeId, dark);
 }
 
-function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf) {
+function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf, dark) {
   return vehicles.map((v) => {
     const delay = delayMinutes(v);
     const selected = v.id === selectedVehicleId;
@@ -63,7 +62,7 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
         routeId: v.routeId,
         speed: v.speed,
         selected,
-        color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay),
+        color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark),
         delayMin: delay,
       },
     };
@@ -81,7 +80,8 @@ function vehicleCollection(vehiclesData, positionOf) {
       vehiclesData.vehicles,
       vehiclesData.selectedVehicleId,
       vehiclesData.colorMode,
-      positionOf
+      positionOf,
+      vehiclesData.dark
     ),
   };
 }
@@ -377,7 +377,7 @@ export default function MapView({
   const appliedThemeRef = useRef(theme);
   const onSelectVehicleRef = useRef(onSelectVehicle);
 
-  const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null, colorMode: "line" });
+  const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null, colorMode: "line", dark: theme === "dark" });
   const displayedPositionsRef = useRef(new Map()); // vehicle id -> [lon, lat] currently drawn
   const animationRef = useRef(null);
   const tripGeoJsonRef = useRef(null);
@@ -513,8 +513,8 @@ export default function MapView({
         .setHTML(
           `<div style="font-family:sans-serif;font-size:13px;max-width:220px">
             <div style="font-weight:700;margin-bottom:6px">${escapeHtml(feature.properties.name)}</div>
-            ${rail.length ? `<div style="margin-bottom:4px"><div style="font-size:11px;color:#666;margin-bottom:2px">RAIL</div>${rail.map(chip).join("")}</div>` : ""}
-            ${bus.length ? `<div><div style="font-size:11px;color:#666;margin-bottom:2px">BUS</div>${bus.map(chip).join("")}</div>` : ""}
+            ${rail.length ? `<div style="margin-bottom:4px"><div style="font-size:11px;color:var(--muted-text);margin-bottom:2px">RAIL</div>${rail.map(chip).join("")}</div>` : ""}
+            ${bus.length ? `<div><div style="font-size:11px;color:var(--muted-text);margin-bottom:2px">BUS</div>${bus.map(chip).join("")}</div>` : ""}
           </div>`
         )
         .addTo(map);
@@ -560,7 +560,7 @@ export default function MapView({
   }, [theme]);
 
   useEffect(() => {
-    vehiclesDataRef.current = { vehicles, selectedVehicleId, colorMode };
+    vehiclesDataRef.current = { vehicles, selectedVehicleId, colorMode, dark: theme === "dark" };
     const map = mapRef.current;
     const source = map?.getSource("vehicles");
     if (!source) return;
@@ -590,7 +590,7 @@ export default function MapView({
       if (t < 1) animationRef.current = requestAnimationFrame(frame);
     };
     animationRef.current = requestAnimationFrame(frame);
-  }, [vehicles, selectedVehicleId, colorMode]);
+  }, [vehicles, selectedVehicleId, colorMode, theme]);
 
   useEffect(() => {
     const map = mapRef.current;

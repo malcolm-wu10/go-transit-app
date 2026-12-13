@@ -1,9 +1,18 @@
-import linesGeoJson from "../data/generated/lines.json";
+import linesJson from "../data/generated/lines.json";
+import { readableOnDark } from "./colors.js";
 import { lineCodeOf } from "./vehicles.js";
 
-// Official colours/names for each rail line, taken from the GTFS-derived lines.json.
+// --- line data ---------------------------------------------------------------
+
+// The map's dark theme reads `colorDark` (falling back to `color`); fill it in where the data has none.
+for (const f of linesJson.features) {
+  const p = f.properties ?? {};
+  if (p.color && !p.colorDark) p.colorDark = readableOnDark(p.color);
+}
+export const linesGeoJson = linesJson;
+
 const info = new Map();
-for (const f of linesGeoJson.features) {
+for (const f of linesJson.features) {
   const p = f.properties ?? {};
   if (p.type !== 2) continue;
   const code = lineCodeOf(p.shortName ?? p.routeId);
@@ -12,6 +21,7 @@ for (const f of linesGeoJson.features) {
       code,
       name: code === "UP" ? "UP Express" : p.longName || p.name || code,
       color: p.color || "#666666",
+      colorDark: p.colorDark || p.color || "#999999",
     });
   }
 }
@@ -19,7 +29,10 @@ for (const f of linesGeoJson.features) {
 export const RAIL_LINES = [...info.values()];
 
 export const BUS_COLOR = "#6b7280";
+const BUS_COLOR_DARK = "#9aa3b2";
 
-export function lineColor(routeId) {
-  return info.get(lineCodeOf(routeId))?.color ?? BUS_COLOR;
+export function lineColor(routeId, dark = false) {
+  const line = info.get(lineCodeOf(routeId));
+  if (!line) return dark ? BUS_COLOR_DARK : BUS_COLOR;
+  return dark ? line.colorDark : line.color;
 }

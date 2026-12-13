@@ -45,7 +45,7 @@ export default function VehicleFilters({ filters, onChange, colorMode, onColorMo
               key={line.code}
               type="button"
               className={`line-chip ${on ? "on" : "off"}`}
-              style={{ "--chip-color": line.color }}
+              style={{ "--chip-color": line.color, "--chip-edge-dark": line.colorDark }}
               aria-pressed={on}
               title={`${on ? "Hide" : "Show"} ${line.name}`}
               disabled={!filters.showVehicles || !filters.trains}
