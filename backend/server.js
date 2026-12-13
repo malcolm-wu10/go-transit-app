@@ -8,7 +8,8 @@ import { startPolling, pollAlerts } from "./services/gtfsRealtime.js";
 import { mockVehicles } from "./services/mockData.js";
 import { upcomingDepartures } from "./services/departures.js";
 import { createCache, fetchStopDetails, fetchTrainGlance, glanceKeyForTripId } from "./services/metrolinxApi.js";
-import { staticGtfsPlan } from "./services/gtfsSchedulePlanner.js";
+import { loadGtfs, gtfsSeconds } from "./services/gtfsLoader.js";
+import { createRouter } from "./services/transitRouter.js";
 
 const PORT = process.env.PORT || 4000;
 const API_KEY = (process.env.GO_API_KEY || "").trim();
@@ -157,53 +158,77 @@ app.get("/api/alerts", (_req, res) => {
   res.json({ alerts: latestAlerts });
 });
 
-// --- Trip planning (proxies to a self-hosted OpenTripPlanner instance) -----
-// See README for OTP setup. Until OTP is running, this returns a 503 with
-// a clear message rather than fake data, since trip results are exactly
-// the kind of thing you don't want to silently fake.
+// --- Trip planning ------------------------------------------------------
+// Planned from the static GTFS timetables in data/gtfs (see services/transitRouter.js): custom locations snap
+// to the nearest stops, trips can chain trains and buses, walking is free and waiting is counted.
+// Set PLANNER=otp (plus OTP_URL) to use a self-hosted OpenTripPlanner instead.
 
-app.get("/api/plan", async (req, res) => {
-  const { fromLat, fromLon, toLat, toLon, mode, date, time, arriveBy } = req.query;
-
-  if (!fromLat || !fromLon || !toLat || !toLon) {
-    return res.status(400).json({ error: "fromLat, fromLon, toLat, toLon are required" });
-  }
-
-  const fallbackPlan = () => {
-    const plan = staticGtfsPlan({ fromLat, fromLon, toLat, toLon, mode, date, time, arriveBy: arriveBy === "true" });
-    return res.json(plan ?? { plan: { itineraries: [] }, source: "static-gtfs" });
-  };
-
-  if (!process.env.OTP_URL) {
-    return fallbackPlan();
-  }
-
-  const otpParams = new URLSearchParams({
-    fromPlace: `${fromLat},${fromLon}`,
-    toPlace: `${toLat},${toLon}`,
-    mode: mode || "TRANSIT,RAIL,BUS,WALK",
-    date: date || new Date().toISOString().slice(0, 10),
-    time: time || new Date().toTimeString().slice(0, 5),
-    arriveBy: arriveBy === "true" ? "true" : "false",
-    numItineraries: "5",
+let router = null;
+let routerError = null;
+loadGtfs()
+  .then((data) => {
+    router = createRouter(data);
+    console.log(`Trip planner ready: ${router.stats.stops} stops, ${router.stats.patterns} patterns, ${router.stats.trips} trips`);
+  })
+  .catch((err) => {
+    routerError = err;
+    console.error("Trip planner failed to load GTFS data:", err.message);
   });
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const otpRes = await fetch(`${process.env.OTP_URL}/plan?${otpParams.toString()}`, {
-      signal: controller.signal,
-    }).finally(() => clearTimeout(timeout));
-    const data = await otpRes.json();
+const localDate = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+const localTime = () => new Date().toTimeString().slice(0, 5);
 
-    if (!otpRes.ok || !data?.plan?.itineraries) {
-      return fallbackPlan();
-    }
+app.get("/api/plan", async (req, res) => {
+  const { fromLat, fromLon, toLat, toLon, mode, date, time, arriveBy, fromName, toName } = req.query;
+  const point = (lat, lon, name) => ({ lat: Number(lat), lon: Number(lon), name });
+  const from = point(fromLat, fromLon, fromName);
+  const to = point(toLat, toLon, toName);
 
-    res.json(data);
-  } catch (err) {
-    return fallbackPlan();
+  if (![from.lat, from.lon, to.lat, to.lon].every(Number.isFinite) || fromLat === "" || toLat === "") {
+    return res.status(400).json({ error: "fromLat, fromLon, toLat, toLon are required numbers" });
   }
+
+  if (process.env.PLANNER === "otp" && process.env.OTP_URL) {
+    const otpParams = new URLSearchParams({
+      fromPlace: `${fromLat},${fromLon}`,
+      toPlace: `${toLat},${toLon}`,
+      mode: mode || "TRANSIT,RAIL,BUS,WALK",
+      date: date || localDate(),
+      time: time || localTime(),
+      arriveBy: arriveBy === "true" ? "true" : "false",
+      numItineraries: "5",
+    });
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const otpRes = await fetch(`${process.env.OTP_URL}/plan?${otpParams}`, { signal: controller.signal }).finally(() => clearTimeout(timeout));
+      const data = await otpRes.json();
+      if (otpRes.ok && data?.plan?.itineraries) return res.json(data);
+    } catch {
+      // fall through to the static planner
+    }
+  }
+
+  if (!router) {
+    return res.status(503).json({ error: routerError ? "Trip planner data failed to load." : "Trip planner is still loading, try again in a few seconds." });
+  }
+
+  const wanted = String(mode || "TRANSIT").toUpperCase();
+  const onlyRail = wanted.includes("RAIL") && !wanted.includes("BUS") && !wanted.includes("TRANSIT");
+  const onlyBus = wanted.includes("BUS") && !wanted.includes("RAIL") && !wanted.includes("TRANSIT");
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : localDate();
+  const seconds = gtfsSeconds(/^\d{1,2}:\d{2}/.test(time || "") ? time : localTime());
+
+  const result = router.plan({ from, to, date: day, seconds, arriveBy: arriveBy === "true", rail: !onlyBus, bus: !onlyRail });
+  res.json({
+    plan: { from, to, itineraries: result.itineraries },
+    source: "static-gtfs",
+    warnings: result.warnings,
+    message: result.message ?? null,
+  });
 });
 
 wss.on("connection", (socket) => {

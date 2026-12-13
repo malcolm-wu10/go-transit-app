@@ -282,11 +282,24 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
         id: "trip-route-layer",
         type: "line",
         source: "trip-route",
-        filter: ["==", ["geometry-type"], "LineString"],
+        filter: ["all", ["==", ["geometry-type"], "LineString"], ["!=", ["get", "mode"], "WALK"]],
         paint: {
           "line-color": ["get", "color"],
           "line-width": ["case", ["get", "selected"], 7, 5],
           "line-opacity": 1,
+        },
+      });
+    }
+    if (!map.getLayer("trip-walk-layer")) {
+      map.addLayer({
+        id: "trip-walk-layer",
+        type: "line",
+        source: "trip-route",
+        filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "mode"], "WALK"]],
+        paint: {
+          "line-color": currentTheme === "dark" ? "#d1d5db" : "#4b5563",
+          "line-width": 3,
+          "line-dasharray": [1, 1.5],
         },
       });
     }
