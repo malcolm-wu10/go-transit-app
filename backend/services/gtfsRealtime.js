@@ -9,9 +9,10 @@ const { transit_realtime: transitRealtime } = GtfsRealtimeBindings;
  * people hit the first time they touch a feed like this.
  */
 async function fetchFeed(url, apiKey) {
-  const res = await fetch(url, {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-  });
+  // Metrolinx expects the key as a ?key= query parameter (a Bearer header gets 401).
+  const requestUrl = new URL(url);
+  if (apiKey) requestUrl.searchParams.set("key", apiKey);
+  const res = await fetch(requestUrl);
 
   if (!res.ok) {
     throw new Error(`GTFS-RT fetch failed (${res.status}) for ${url}`);

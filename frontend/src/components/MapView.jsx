@@ -47,7 +47,9 @@ function routeColor(routeId) {
     ST: "#e01f26",
     UP: "#00a99d",
   };
-  return colors[routeId] || "#999999";
+  // Live feed route IDs carry a schedule-version prefix (e.g. "11260127-LW"); match on the line code.
+  const lineCode = routeId?.split("-").pop();
+  return colors[lineCode] || "#999999";
 }
 
 function buildVehicleFeatures(vehicles, selectedVehicleId) {
