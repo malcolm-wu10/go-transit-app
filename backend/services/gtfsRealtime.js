@@ -70,7 +70,7 @@ function normalizeTripUpdate(entity) {
 }
 
 /**
- * Polls every configured feed (e.g. GO and UP Express) and returns one merged list.
+ * Polls every configured feed (e.g. GO and UP Express) and returns merged { vehicles, tripUpdates }.
  * If one feed fails the others still come through; it only throws when all fail.
  */
 export async function pollOnce({ feeds, apiKey }) {
@@ -80,7 +80,10 @@ export async function pollOnce({ feeds, apiKey }) {
   results
     .filter((r) => r.status === "rejected")
     .forEach((r) => console.error("[gtfs-rt] one feed failed:", r.reason.message));
-  return ok.flatMap((r) => r.value);
+  return {
+    vehicles: ok.flatMap((r) => r.value.vehicles),
+    tripUpdates: ok.flatMap((r) => r.value.tripUpdates),
+  };
 }
 
 async function pollFeed({ vehicleUrl, tripUpdatesUrl, apiKey }) {
@@ -100,20 +103,21 @@ async function pollFeed({ vehicleUrl, tripUpdatesUrl, apiKey }) {
     tripUpdate: v.tripId ? tripUpdateByTripId.get(v.tripId) ?? null : null,
   }));
 
-  return merged;
+  return { vehicles: merged, tripUpdates };
 }
 
 /**
  * Starts an interval that polls Metrolinx and calls onUpdate(vehicles) each time.
  * Returns a stop() function.
  */
-export function startPolling({ feeds, apiKey, intervalMs, onUpdate, onError }) {
+export function startPolling({ feeds, apiKey, intervalMs, onUpdate, onTripUpdates, onError }) {
   let stopped = false;
 
   const tick = async () => {
     if (stopped) return;
     try {
-      const vehicles = await pollOnce({ feeds, apiKey });
+      const { vehicles, tripUpdates } = await pollOnce({ feeds, apiKey });
+      onTripUpdates?.(tripUpdates);
       onUpdate(vehicles);
     } catch (err) {
       onError?.(err);
