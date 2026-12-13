@@ -20,7 +20,7 @@ html, body, #root {
 .app-root.theme-dark {
   --bg: #17181c;
   --text: #e8e8e8;
-  --muted-text: #9a9a9a;
+  --muted-text: #aab0bb;
   --border: #3a3b40;
   --panel-bg: #1f2024;
   --field-bg: #26272c;
@@ -702,3 +702,39 @@ input[type="datetime-local"] {
 @media (prefers-reduced-motion: reduce) {
   .trip-sidebar, .sidebar-tab { transition: none; }
 }
+
+/* ---- Dark mode readability --------------------------------------------- */
+.theme-dark .line-chip { border-color: var(--chip-edge-dark, var(--chip-color)); }
+.theme-dark .line-chip .chip-code,
+.theme-dark .vehicle-badge { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.theme-dark .line-chip.off .chip-code { box-shadow: none; }
+
+/* a clearly disabled button, readable in both themes (opacity alone washed it out on dark) */
+.plan-btn:disabled {
+  opacity: 1;
+  background: var(--field-bg);
+  color: var(--muted-text);
+  border: 1px solid var(--border);
+}
+
+/* MapLibre popups default to white; match the active theme. */
+.theme-dark .maplibregl-popup-content {
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+.theme-dark .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.theme-dark .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.theme-dark .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--panel-bg); }
+.theme-dark .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.theme-dark .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.theme-dark .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--panel-bg); }
+.theme-dark .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--panel-bg); }
+.theme-dark .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--panel-bg); }
+.theme-dark .maplibregl-popup-close-button { color: var(--muted-text); }
+.theme-dark .maplibregl-ctrl-attrib { background: rgba(31, 32, 36, 0.8); color: var(--muted-text); }
+.theme-dark .maplibregl-ctrl-attrib a { color: var(--text); }
+
+/* keep the alerts dropdown on top of the trip planner and inside narrow windows */
+.alerts-wrap { z-index: 25; }
+.alerts-panel { width: min(340px, calc(100vw - 24px)); }
