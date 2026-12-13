@@ -107,9 +107,11 @@ function decodePolyline(encoded) {
 function polylineToGeoJson(legs, options = {}) {
   const { selected = true } = options;
   const features = [];
-  const previousModeByStop = { current: null };
+  const rideLegCount = (legs || []).filter((l) => l.mode !== "WALK").length;
+  let ridesSeen = 0;
 
   (legs || []).forEach((leg, legIndex) => {
+    const isWalk = leg.mode === "WALK";
     const scheduledShape = !leg.legGeometry?.points && (leg.mode === "RAIL" || leg.mode === "BUS")
       ? clippedRouteShape(leg.route, leg.from, leg.to)
       : [];
@@ -117,7 +119,7 @@ function polylineToGeoJson(legs, options = {}) {
       ? decodePolyline(leg.legGeometry.points)
       : scheduledShape.length > 1
         ? scheduledShape
-        : leg.mode === "BUS" && leg.from?.lon != null && leg.to?.lon != null
+        : (leg.mode === "BUS" || isWalk) && leg.from?.lon != null && leg.to?.lon != null
           ? [[leg.from.lon, leg.from.lat], [leg.to.lon, leg.to.lat]]
           : [];
 
@@ -134,18 +136,19 @@ function polylineToGeoJson(legs, options = {}) {
           color:
             leg.mode === "RAIL"
               ? ({ LW: "#98002e", LE: "#ff0d00", MI: "#f57f25", KI: "#00853e", BR: "#003767", RH: "#0099c7", ST: "#794500", UP: "#0075D2" }[leg.route] || "#1f8a3b")
-              : leg.mode === "BUS" ? "#7a4fa3" : "#0a6efc",
+              : leg.mode === "BUS" ? "#7a4fa3" : isWalk ? "#4b5563" : "#0a6efc",
           selected,
           approximate: leg.mode === "BUS" && !leg.legGeometry?.points && scheduledShape.length < 2,
         },
       });
     }
 
-    const transferFrom = legIndex > 0 && previousModeByStop.current && leg.mode !== previousModeByStop.current && leg.mode !== "WALK";
+    const rideNumber = isWalk ? 0 : ++ridesSeen;
+    const transferFrom = rideNumber > 1;
     const startStop = leg.from || {};
     const endStop = leg.to || {};
 
-    if (startStop.lon != null && startStop.lat != null) {
+    if (!isWalk && startStop.lon != null && startStop.lat != null) {
       features.push({
         type: "Feature",
         geometry: {
@@ -163,7 +166,7 @@ function polylineToGeoJson(legs, options = {}) {
       });
     }
 
-    if (endStop.lon != null && endStop.lat != null) {
+    if (!isWalk && endStop.lon != null && endStop.lat != null) {
       features.push({
         type: "Feature",
         geometry: {
@@ -174,14 +177,13 @@ function polylineToGeoJson(legs, options = {}) {
           mode: leg.mode,
           label: endStop.name || `${leg.mode} stop`,
           time: endStop.arrival || endStop.departure || null,
-          transfer: legIndex < (legs || []).length - 1 && leg.mode !== "WALK" && leg.mode !== (legs[legIndex + 1]?.mode ?? "WALK"),
+          transfer: rideNumber < rideLegCount,
           selected,
           location: `${Number(endStop.lat).toFixed(4)}, ${Number(endStop.lon).toFixed(4)}`,
         },
       });
     }
 
-    previousModeByStop.current = leg.mode;
   });
 
   return { type: "FeatureCollection", features };
@@ -205,6 +207,7 @@ export default function TripPlannerSidebar({
   const [dateTime, setDateTime] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [notices, setNotices] = useState([]);
   const [itineraries, setItineraries] = useState([]);
   const [selectedItineraryIndex, setSelectedItineraryIndex] = useState(null);
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
@@ -248,12 +251,9 @@ export default function TripPlannerSidebar({
     else ref.current?.click();
   }
 
+  // Walking legs are kept: they show how far you walk to and from stops (their time is not counted).
   function getVisibleLegs(itinerary) {
-    return (itinerary?.legs || []).filter((leg) => {
-      if (leg.mode !== "WALK") return true;
-      const text = `${leg.from?.name || ""} ${leg.to?.name || ""}`.toLowerCase();
-      return !/(station|stop|go|terminal|platform)/i.test(text);
-    });
+    return itinerary?.legs || [];
   }
 
   function transitIcon(mode) {
@@ -289,6 +289,7 @@ export default function TripPlannerSidebar({
   async function handlePlan() {
     setLoading(true);
     setError(null);
+    setNotices([]);
     setItineraries([]);
     setSelectedItineraryIndex(null);
 
@@ -305,6 +306,8 @@ export default function TripPlannerSidebar({
       fromLon: origin.lon,
       toLat: destination.lat,
       toLon: destination.lon,
+      fromName: origin.name || "",
+      toName: destination.name || "",
       mode: modePreference,
       arriveBy: timeMode === "arrive" ? "true" : "false",
       ...(date ? { date } : {}),
@@ -321,6 +324,7 @@ export default function TripPlannerSidebar({
       }
 
       const plans = data.plan?.itineraries ?? [];
+      setNotices(data.warnings ?? []);
       setItineraries(plans);
 
       if (plans[0]) {
@@ -328,11 +332,7 @@ export default function TripPlannerSidebar({
         onPlanReady?.(polylineToGeoJson(getVisibleLegs(plans[0]), { selected: true }));
       } else {
         onPlanReady?.(null);
-        setError(
-          data.source === "static-gtfs"
-            ? "No direct scheduled train or bus trip was found for these stops and time. Try another time or enable Any."
-            : "No trips were found for these locations."
-        );
+        setError(data.message || "No trips were found for these locations.");
       }
     } catch (err) {
       setError(err.message);
@@ -514,6 +514,9 @@ export default function TripPlannerSidebar({
           </label>
         </div>
 
+        {notices.map((notice) => (
+          <p key={notice} className="plan-notice">{notice}</p>
+        ))}
         {error && <p className="error">{error}</p>}
 
         {itineraries.length > 0 && (
@@ -521,7 +524,8 @@ export default function TripPlannerSidebar({
             {itineraries.map((it, i) => {
               const isSelected = selectedItineraryIndex === i;
               const visibleLegs = getVisibleLegs(it);
-              const routeSummary = visibleLegs
+              const rideLegs = visibleLegs.filter((leg) => leg.mode !== "WALK");
+              const routeSummary = rideLegs
                 .map((leg) => leg.route || leg.mode)
                 .join(" → ") || it.legs.map((leg) => leg.mode).join(" → ");
 
@@ -536,11 +540,12 @@ export default function TripPlannerSidebar({
                       <strong>{Math.round(it.duration / 60)} min</strong>
                       <span>
                         {" · "}
-                        {visibleLegs.map((leg) => `${transitIcon(leg.mode)} ${leg.mode === "RAIL" ? leg.route || "Train" : leg.mode === "BUS" ? leg.route || "Bus" : "Walk"}`).join(" → ") || "Transit"}
+                        {rideLegs.map((leg) => `${transitIcon(leg.mode)} ${leg.mode === "RAIL" ? leg.route || "Train" : leg.route || "Bus"}`).join(" → ") || "Transit"}
                       </span>
                     </span>
                     <span className="itinerary-meta">
                       {it.transfers} transfer{it.transfers === 1 ? "" : "s"}
+                      {it.waitMinutes > 0 ? ` · ${it.waitMinutes} min waiting` : ""}
                     </span>
                   </button>
 
@@ -548,11 +553,11 @@ export default function TripPlannerSidebar({
                     <div className="itinerary-details">
                       <div className="selected-trip-summary">
                         <div className="selected-trip-title">
-                          {it.legs?.[0]?.from?.name || "Origin"} <span>→</span> {it.legs?.[it.legs.length - 1]?.to?.name || "Destination"}
+                          {origin?.name || it.legs?.[0]?.from?.name || "Origin"} <span>→</span> {destination?.name || it.legs?.[it.legs.length - 1]?.to?.name || "Destination"}
                         </div>
                         <div className="selected-trip-stats">
                           <strong>{formatLegTime(it.startTime)} – {formatLegTime(it.endTime)}</strong>
-                          <span>{Math.round(it.duration / 60)} min · {it.transfers} transfer{it.transfers === 1 ? "" : "s"}</span>
+                          <span>{Math.round(it.duration / 60)} min on board + waiting · {it.transfers} transfer{it.transfers === 1 ? "" : "s"}</span>
                         </div>
                       </div>
                       <div className="itinerary-route">
@@ -561,42 +566,38 @@ export default function TripPlannerSidebar({
                       </div>
 
                       {visibleLegs.map((leg, legIndex) => {
-                        const modeLabel = leg.mode === "WALK" ? "Walk" : leg.mode === "RAIL" ? "Train" : leg.mode === "BUS" ? "Bus" : leg.mode;
+                        const isWalk = leg.mode === "WALK";
+                        const modeLabel = isWalk ? "Walk" : leg.mode === "RAIL" ? "Train" : "Bus";
                         const fromName = leg.from?.name || "Start";
                         const toName = leg.to?.name || "Destination";
-                        const isTransfer = legIndex > 0 && leg.mode !== "WALK";
-                        const instruction =
-                          leg.mode === "RAIL"
-                            ? `Board GO ${leg.route || "train"} at ${fromName}. Get off at ${toName}.`
-                            : leg.mode === "BUS"
-                              ? `Board ${leg.route || "GO bus"} at ${fromName}. Get off at ${toName}.`
-                              : `${fromName} → ${toName}`;
-
-                        const previousLeg = visibleLegs[legIndex - 1];
-                        const transferMinutes =
-                          previousLeg && leg.from?.departure && previousLeg.to?.arrival
-                            ? Math.max(0, Math.round((new Date(`1970-01-01T${leg.from.departure.slice(11, 16)}:00`) - new Date(`1970-01-01T${previousLeg.to.arrival.slice(11, 16)}:00`)) / 60000))
-                            : null;
+                        const priorRides = visibleLegs.slice(0, legIndex).filter((l) => l.mode !== "WALK").length;
+                        const isTransfer = !isWalk && priorRides > 0;
+                        const meters = leg.distanceMeters;
+                        const distanceText = meters ? (meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters / 10) * 10} m`) : "";
+                        const instruction = isWalk
+                          ? `Walk ${distanceText} from ${fromName} to ${toName}`
+                          : leg.mode === "RAIL"
+                            ? `Board GO ${leg.route || "train"}${leg.headsign ? ` to ${leg.headsign}` : ""} at ${fromName}. Get off at ${toName}.`
+                            : `Board ${leg.route || "GO bus"}${leg.headsign ? ` to ${leg.headsign}` : ""} at ${fromName}. Get off at ${toName}.`;
 
                         return (
                           <div key={`${i}-${legIndex}`}>
-                            {transferMinutes != null && (
+                            {isTransfer && (
                               <div className="transfer-connector">
                                 <span className="transfer-connector-line" />
-                                <span>Transfer at {fromName} · {transferMinutes} min</span>
+                                <span>Transfer at {fromName} · wait {leg.waitMinutes ?? 0} min</span>
                               </div>
                             )}
-                            <div className="timeline-step">
-                              <div className={`timeline-marker ${isTransfer ? "transfer" : ""}`}>{legIndex + 1}</div>
+                            <div className={`timeline-step ${isWalk ? "walk-step" : ""}`}>
+                              <div className={`timeline-marker ${isTransfer ? "transfer" : ""}`}>{isWalk ? "🚶" : legIndex + 1}</div>
                               <div className="itinerary-step">
                                 <div className="step-mode">
                                   {transitIcon(leg.mode)} {modeLabel} {leg.route && <span className="route-badge">{leg.route}</span>}
                                 </div>
                                 <div className="step-copy">
                                   <div>
-                                    {formatLegTime(leg.from?.departure)} – {formatLegTime(leg.to?.arrival)} · {instruction}
+                                    {isWalk ? instruction : `${formatLegTime(leg.from?.departure)} – ${formatLegTime(leg.to?.arrival)} · ${instruction}`}
                                   </div>
-                                  {isTransfer && <div className="transfer-badge">Transfer leg</div>}
                                 </div>
                               </div>
                             </div>
