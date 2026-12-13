@@ -85,26 +85,14 @@ Open http://localhost:5173.
 
 ## Known shortcuts taken
 
-- **Station/terminal list for the search bar is hand-typed** (`frontend/src/data/stations.js`)
-  — covers all GO rail stations plus a handful of major bus terminals, not the
-  full stop network. Swap for `stops.txt` from the static GTFS once loaded to
-  get hundreds of local stops searchable too.
-- **GO rail line paths are hand-approximated**, not real track geometry —
-  `frontend/src/data/goLines.js` connects known station lat/lons with straight
-  segments. Once you've loaded the static GTFS, swap this for the real
-  `shapes.txt` geometry per `route_id` so lines follow the actual corridor.
-- **Trip route polyline decoding is stubbed.** OTP returns encoded polylines
-  per leg; right now the sidebar just draws a straight line between each leg's
-  endpoints so something renders immediately. Swap in `@mapbox/polyline` to
-  decode `leg.legGeometry.points` properly once OTP is live — it's a ~10-line
-  change in `TripPlannerSidebar.jsx`'s `polylineToGeoJson`.
-- **Origin/destination picking is raw lat/lon via map clicks**, not a stop or
-  address search. Once you have the static GTFS loaded, a natural next step is
-  a stop-name autocomplete (search `stops.txt`) instead of clicking coordinates.
-- **Basemap is MapLibre's free demo style** — fine for development, swap for a
-  proper vector style (MapTiler, Stadia Maps, etc.) before shipping.
-- **Route colors are a rough guess** at GO line colors — replace with the
-  official palette from GO's brand guide or `routes.txt`'s `route_color` field.
+- **Map and search data is a static snapshot.** `scripts/parse-gtfs.js` reads
+  the GTFS feeds in `data/gtfs/go` and `data/gtfs/up` and writes
+  `frontend/src/data/generated/stops.json` (stops for the search bar and map)
+  and `lines.json` (line geometry from `shapes.txt`, colors from `routes.txt`).
+  Re-run it with `node scripts/parse-gtfs.js` whenever you download a newer GTFS feed.
+- **Free Carto basemap** (positron / dark-matter, no key). Fine for development;
+  check Carto's usage terms or swap for a keyed provider (MapTiler, Stadia
+  Maps, etc.) before shipping.
 - **No auth/rate-limiting** on the backend yet — add before deploying publicly,
   since you're the one holding the Metrolinx API key.
 
