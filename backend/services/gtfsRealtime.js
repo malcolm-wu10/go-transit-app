@@ -38,7 +38,6 @@ function normalizeVehicle(entity) {
     latitude: v.position.latitude,
     longitude: v.position.longitude,
     bearing: v.position.bearing ?? null,
-    speed: v.position.speed ?? null,
     currentStatus: v.currentStatus ?? null,
     stopId: v.stopId ?? null,
     timestamp: v.timestamp ? Number(v.timestamp) : null,

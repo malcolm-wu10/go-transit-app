@@ -1,18 +1,10 @@
 import stopsData from "../data/generated/stops.json";
-import { delayLabel, delayMinutes, isRailRoute, lineCodeOf } from "../lib/vehicles.js";
+import { delayLabel, delayMinutes, isRailRoute, lineCodeOf, vehicleStatus } from "../lib/vehicles.js";
 import { RAIL_LINES } from "../lib/lineInfo.js";
 import { knownStopName } from "../lib/stationPopup.js";
 import { trainLocation } from "../lib/stationInfo.js";
 
 const stopNames = new Map(stopsData.map((s) => [String(s.id), s.name]));
-
-// GTFS-RT current_status: 0 incoming at stop, 1 stopped at stop, 2 in transit. (Metrolinx reports speed as 0, so don't trust it.)
-function statusText(v) {
-  if (v.speed > 0) return `${Math.round(v.speed)} km/h`;
-  if (v.currentStatus === 1) return "At station";
-  if (v.currentStatus === 0) return "Arriving at station";
-  return "In motion";
-}
 
 function clock(epochSeconds) {
   return new Date(epochSeconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -47,7 +39,7 @@ export default function VehiclePanel({ vehicle, following, onToggleFollow, onClo
       </div>
       <div className="vehicle-panel-meta">
         {delay != null ? <span className={delay >= 5 ? "late" : ""}>{delayLabel(delay)}</span> : <span>Delay unknown</span>}
-        <span>{statusText(vehicle)}</span>
+        <span>{vehicleStatus(vehicle)}</span>
       </div>
 
       {info && (

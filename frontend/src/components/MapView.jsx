@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import stopsData from "../data/generated/stops.json";
-import { delayColor, delayLabel, delayMinutes, isRailRoute, lineCodeOf } from "../lib/vehicles.js";
+import { delayColor, delayLabel, delayMinutes, isRailRoute, lineCodeOf, vehicleStatus } from "../lib/vehicles.js";
 import { lineColor, linesGeoJson } from "../lib/lineInfo.js";
 import { createStationPopup } from "../lib/stationPopup.js";
 
@@ -61,7 +61,7 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
         vehicleLabel: v.vehicleLabel,
         shortLabel: isRailRoute(v.routeId) ? lineCodeOf(v.routeId) : String(v.vehicleLabel ?? "").split(" ")[0],
         routeId: v.routeId,
-        speed: v.speed,
+        status: vehicleStatus(v),
         selected,
         color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark),
         delayMin: delay,
@@ -468,7 +468,7 @@ export default function MapView({
               <strong>${escapeHtml(p.vehicleLabel)}</strong><br/>
               Route: ${escapeHtml(lineCodeOf(p.routeId) || "—")}<br/>
               ${delayText ? `${delayText}<br/>` : ""}
-              Speed: ${p.speed ? Math.round(p.speed) + " km/h" : "—"}
+              ${escapeHtml(p.status)}
             </div>`
         )
         .addTo(map);

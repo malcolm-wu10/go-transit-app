@@ -55,10 +55,10 @@ function sampleRoutePoint(routeId, progress) {
 }
 
 const BASE = [
-  { id: "mock-1", vehicleLabel: "GO 3021", routeId: "LW", progress: 0.18, speed: 45 },
-  { id: "mock-2", vehicleLabel: "GO 4102", routeId: "MI", progress: 0.48, speed: 52 },
-  { id: "mock-3", vehicleLabel: "GO 2210", routeId: "LE", progress: 0.72, speed: 48 },
-  { id: "mock-4", vehicleLabel: "Bus 8842", routeId: "GO-16", progress: 0.34, speed: 33 },
+  { id: "mock-1", vehicleLabel: "GO 3021", routeId: "LW", progress: 0.18 },
+  { id: "mock-2", vehicleLabel: "GO 4102", routeId: "MI", progress: 0.48 },
+  { id: "mock-3", vehicleLabel: "GO 2210", routeId: "LE", progress: 0.72 },
+  { id: "mock-4", vehicleLabel: "Bus 8842", routeId: "GO-16", progress: 0.34 },
 ];
 
 export function mockVehicles() {
@@ -78,7 +78,6 @@ export function mockVehicles() {
       latitude: point.lat,
       longitude: point.lon,
       bearing: (index * 70 + now * 2) % 360,
-      speed: v.speed + Math.random() * 8,
       currentStatus: "IN_TRANSIT_TO",
       stopId: null,
       timestamp: now,

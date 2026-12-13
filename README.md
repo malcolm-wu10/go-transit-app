@@ -12,7 +12,7 @@ proxy to a self-hosted OpenTripPlanner instance.
   actual GTA streets/geography, with **light/dark toggle** (top-right button) and
   all 7 GO rail lines + UP Express drawn on top (see note below on accuracy).
 - Frontend map renders live vehicles, colored by line, with hover info (route,
-  delay, speed) and a trip-planner sidebar that slides in/out over the map.
+  delay, status) and a trip-planner sidebar that slides in/out over the map.
 - Origin/destination fields are a **searchable autocomplete** over GO stations
   and major bus terminals — type a few letters, pick from the dropdown. "or
   click a point on the map" underneath still works for anywhere not in that
