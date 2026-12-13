@@ -13,6 +13,7 @@ const MAP_STYLES = {
 
 const GTA_CENTER = [-79.42, 43.7];
 
+import { glyphColor } from "../lib/colors.js";
 import { nextHeading } from "../lib/heading.js";
 import { registerVehicleIcons, vehicleIconName } from "../lib/vehicleIcons.js";
 
@@ -25,6 +26,7 @@ const LAYER_IDS = [
   "stations-bus-layer",
   "trip-route-layer",
   "vehicles-layer",
+  "vehicles-glyph",
 ];
 
 const stationsGeoJson = {
@@ -56,6 +58,7 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
   return vehicles.map((v) => {
     const delay = delayMinutes(v);
     const selected = v.id === selectedVehicleId;
+    const color = selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark);
     return {
       type: "Feature",
       geometry: { type: "Point", coordinates: positionOf ? positionOf(v) : [v.longitude, v.latitude] },
@@ -68,7 +71,8 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
         selected,
         icon: vehicleIconName(isRailRoute(v.routeId), v.heading ?? null),
         heading: v.heading ?? 0,
-        color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark),
+        glyph: glyphColor(color),
+        color,
         delayMin: delay,
       },
     };
@@ -273,15 +277,31 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
           "icon-image": ["get", "icon"],
           "icon-rotate": ["get", "heading"],
           "icon-rotation-alignment": "map",
-          "icon-size": ["case", ["get", "selected"], 1.25, 0.95],
+          "icon-size": ["case", ["get", "selected"], 1.5, 1.2],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
         },
         paint: {
           "icon-color": ["get", "color"],
-          "icon-halo-color": halo,
+          "icon-halo-color": "#ffffff",
           "icon-halo-width": 2.5,
         },
+      });
+    }
+    if (!map.getLayer("vehicles-glyph")) {
+      map.addLayer({
+        id: "vehicles-glyph",
+        type: "symbol",
+        source: "vehicles",
+        layout: {
+          "icon-image": ["concat", ["get", "icon"], "-in"],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-size": ["case", ["get", "selected"], 1.5, 1.2],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+        paint: { "icon-color": ["get", "glyph"] },
       });
     }
 
@@ -598,13 +618,6 @@ export default function MapView({
   useEffect(() => {
     const map = mapRef.current;
     const source = map?.getSource("vehicles");
-    if (!source) {
-      vehiclesDataRef.current = { vehicles, selectedVehicleId, colorMode, dark: theme === "dark" };
-      return;
-    }
-
-    // Glide vehicles from where they were drawn to their new positions instead of jumping.
-    cancelAnimationFrame(animationRef.current);
     const from = new Map(displayedPositionsRef.current);
     const headings = headingsRef.current;
     const withHeading = vehicles.map((v) => {
@@ -612,6 +625,14 @@ export default function MapView({
       if (heading != null) headings.set(v.id, heading);
       return { ...v, heading };
     });
+    if (!source) {
+      // Map style is (re)loading: remember the data, with headings, for when the source comes back.
+      vehiclesDataRef.current = { vehicles: withHeading, selectedVehicleId, colorMode, dark: theme === "dark" };
+      return;
+    }
+
+    // Glide vehicles from where they were drawn to their new positions instead of jumping.
+    cancelAnimationFrame(animationRef.current);
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const startedAt = performance.now();
     vehiclesDataRef.current = { vehicles: withHeading, selectedVehicleId, colorMode, dark: theme === "dark" };

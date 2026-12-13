@@ -33,3 +33,9 @@ export function readableOnDark(hex) {
   }
   return rgbToHex(rgb);
 }
+
+/** Colour for a small mark drawn on top of `hex`: near-black on light fills, white on dark fills. */
+export function glyphColor(hex) {
+  if (!hex || !/^#?[0-9a-f]{3,6}$/i.test(hex)) return "#ffffff";
+  return luminance(hexToRgb(hex)) > 0.35 ? "#111827" : "#ffffff";
+}
