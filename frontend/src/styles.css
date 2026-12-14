@@ -786,3 +786,127 @@ input[type="datetime-local"] {
 .walk-step .step-copy {
   opacity: 0.8;
 }
+
+/* ==========================================================================
+   Polish pass: shared easing, softer surfaces, hover / press / focus states,
+   and gentle entrance animations. Everything is switched off under
+   prefers-reduced-motion (see the end of this block).
+   ========================================================================== */
+
+.app-root {
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --radius: 10px;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.18);
+  --focus-ring: 0 0 0 3px rgba(10, 110, 252, 0.35);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0.005em;
+}
+.app-root.theme-dark {
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 6px 22px rgba(0, 0, 0, 0.55);
+  --focus-ring: 0 0 0 3px rgba(61, 139, 255, 0.45);
+}
+
+/* Colour changes when the theme flips, instead of a hard cut. */
+.app-root,
+.trip-sidebar,
+.vehicle-panel,
+.alerts-panel,
+.theme-toggle,
+.field input,
+.station-results,
+.itinerary-item,
+.date-time-menu {
+  transition-property: background-color, color, border-color, box-shadow, transform, opacity;
+  transition-duration: 0.22s;
+  transition-timing-function: var(--ease);
+}
+.trip-sidebar { transition-property: transform, background-color, color, box-shadow; transition-duration: 0.3s; }
+
+/* Floating buttons */
+.theme-toggle {
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(6px);
+  transition: transform 0.15s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.theme-toggle:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); border-color: var(--accent); }
+.theme-toggle:active { transform: translateY(0) scale(0.97); box-shadow: var(--shadow-sm); }
+
+.status-badge {
+  backdrop-filter: blur(6px);
+  box-shadow: var(--shadow-sm);
+  transition: opacity 0.2s var(--ease);
+}
+
+/* Panels */
+.trip-sidebar { box-shadow: var(--shadow-md); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.alerts-panel, .vehicle-panel { border-radius: var(--radius); box-shadow: var(--shadow-md); }
+.alerts-panel, .vehicle-panel, .itinerary-item, .date-time-menu, .station-results {
+  animation: panel-in 0.22s var(--ease) both;
+}
+.alerts-panel { transform-origin: top right; animation-name: panel-pop; }
+.vehicle-panel { transform-origin: bottom right; animation-name: panel-pop; }
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes panel-pop {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Inputs and toggles */
+.field input, .station-search input, input[type="datetime-local"], .date-time-trigger {
+  border-radius: 8px;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+.field input:hover, .date-time-trigger:hover { border-color: var(--accent); }
+.field input:focus, .field input:focus-visible, .date-time-trigger:focus-visible, input[type="datetime-local"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.time-toggle button, .transport-toggle button, .line-chip, .layer-toggle, .follow-btn, .reset-filters,
+.leave-now, .swap-locations, .date-time-option, .date-time-done, .sidebar-tab, .alerts-toggle, .itinerary-button {
+  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease),
+    opacity 0.16s var(--ease), transform 0.12s var(--ease), box-shadow 0.16s var(--ease);
+}
+.time-toggle button:not(.active):hover, .transport-toggle button:not(.active):hover { background: var(--panel-bg); border-color: var(--accent); }
+.line-chip:not(:disabled):hover, .swap-locations:hover, .leave-now:hover, .reset-filters:hover, .follow-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.line-chip:not(:disabled):active, .swap-locations:active, .leave-now:active, .reset-filters:active, .follow-btn:active,
+.time-toggle button:active, .transport-toggle button:active { transform: scale(0.97); }
+.sidebar-tab:hover { filter: brightness(1.08); }
+.itinerary-button:hover { background: rgba(10, 110, 252, 0.06); }
+.itinerary-item:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+.itinerary-details { animation: panel-in 0.2s var(--ease) both; }
+
+/* Primary action */
+.plan-btn {
+  border-radius: 8px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s var(--ease), box-shadow 0.2s var(--ease), filter 0.2s var(--ease), opacity 0.2s var(--ease);
+}
+.plan-btn:not(:disabled):hover { filter: brightness(1.07); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.plan-btn:not(:disabled):active { transform: translateY(0) scale(0.99); box-shadow: var(--shadow-sm); }
+
+/* Keyboard focus everywhere */
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Thin scrollbars that match the theme */
+.alerts-panel, .station-results, .date-time-menu { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.trip-sidebar::-webkit-scrollbar, .alerts-panel::-webkit-scrollbar { width: 8px; }
+.trip-sidebar::-webkit-scrollbar-thumb, .alerts-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.trip-sidebar::-webkit-scrollbar-track, .alerts-panel::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-root *, .app-root *::before, .app-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
