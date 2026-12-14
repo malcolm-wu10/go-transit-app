@@ -4,9 +4,6 @@ A live map of GO Transit trains, buses and UP Express in the Greater Toronto Are
 can chain up to three transfers. A Node backend polls the Metrolinx GTFS-RT feeds, and a React + MapLibre frontend
 draws everything.
 
-> **Status: on hold.** The app works end to end. I paused it to work on other projects, so the list under
-> [Known limits](#known-limits) is the place to pick it back up.
-
 ## Features
 
 **Live map**
@@ -77,7 +74,7 @@ prebuilt graph for it.
 - `otp/graph.obj` (about 29 MB) is tracked in git and would be better handled outside the repo.
 - Map popups can sit behind the sidebar in a narrow window.
 
-## Ideas for later
+## Possible extensions
 
 - A departures board per station.
 - Per-route bus colours.
