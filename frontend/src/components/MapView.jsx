@@ -13,6 +13,10 @@ const MAP_STYLES = {
 
 const GTA_CENTER = [-79.42, 43.7];
 
+import { glyphColor } from "../lib/colors.js";
+import { nextHeading } from "../lib/heading.js";
+import { registerVehicleIcons, vehicleIconName } from "../lib/vehicleIcons.js";
+
 const SOURCE_IDS = ["go-lines", "stations", "vehicles", "trip-route"];
 const LAYER_IDS = [
   "go-lines-casing",
@@ -22,6 +26,7 @@ const LAYER_IDS = [
   "stations-bus-layer",
   "trip-route-layer",
   "vehicles-layer",
+  "vehicles-glyph",
 ];
 
 const stationsGeoJson = {
@@ -53,6 +58,7 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
   return vehicles.map((v) => {
     const delay = delayMinutes(v);
     const selected = v.id === selectedVehicleId;
+    const color = selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark);
     return {
       type: "Feature",
       geometry: { type: "Point", coordinates: positionOf ? positionOf(v) : [v.longitude, v.latitude] },
@@ -63,7 +69,10 @@ function buildVehicleFeatures(vehicles, selectedVehicleId, colorMode, positionOf
         routeId: v.routeId,
         status: vehicleStatus(v),
         selected,
-        color: selected ? SELECTED_COLOR : vehicleColor(v, colorMode, delay, dark),
+        icon: vehicleIconName(isRailRoute(v.routeId), v.heading ?? null),
+        heading: v.heading ?? 0,
+        glyph: glyphColor(color),
+        color,
         delayMin: delay,
       },
     };
@@ -258,17 +267,41 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
     } else {
       map.getSource("vehicles").setData(vehicleCollection(vehiclesData));
     }
+    registerVehicleIcons(map);
     if (!map.getLayer("vehicles-layer")) {
       map.addLayer({
         id: "vehicles-layer",
-        type: "circle",
+        type: "symbol",
         source: "vehicles",
-        paint: {
-          "circle-radius": ["case", ["get", "selected"], 10, 7],
-          "circle-color": ["get", "color"],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": halo,
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-size": ["case", ["get", "selected"], 1.5, 1.2],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
+        paint: {
+          "icon-color": ["get", "color"],
+          "icon-halo-color": "#ffffff",
+          "icon-halo-width": 2.5,
+        },
+      });
+    }
+    if (!map.getLayer("vehicles-glyph")) {
+      map.addLayer({
+        id: "vehicles-glyph",
+        type: "symbol",
+        source: "vehicles",
+        layout: {
+          "icon-image": ["concat", ["get", "icon"], "-in"],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-size": ["case", ["get", "selected"], 1.5, 1.2],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+        paint: { "icon-color": ["get", "glyph"] },
       });
     }
 
@@ -395,6 +428,7 @@ export default function MapView({
 
   const vehiclesDataRef = useRef({ vehicles: [], selectedVehicleId: null, colorMode: "line", dark: theme === "dark" });
   const displayedPositionsRef = useRef(new Map()); // vehicle id -> [lon, lat] currently drawn
+  const headingsRef = useRef(new Map()); // vehicle id -> last known heading (degrees)
   const animationRef = useRef(null);
   const tripGeoJsonRef = useRef(null);
   const themeRef = useRef(theme);
@@ -582,16 +616,26 @@ export default function MapView({
   }, [theme]);
 
   useEffect(() => {
-    vehiclesDataRef.current = { vehicles, selectedVehicleId, colorMode, dark: theme === "dark" };
     const map = mapRef.current;
     const source = map?.getSource("vehicles");
-    if (!source) return;
+    const from = new Map(displayedPositionsRef.current);
+    const headings = headingsRef.current;
+    const withHeading = vehicles.map((v) => {
+      const heading = nextHeading(headings.get(v.id), from.get(v.id), [v.longitude, v.latitude]);
+      if (heading != null) headings.set(v.id, heading);
+      return { ...v, heading };
+    });
+    if (!source) {
+      // Map style is (re)loading: remember the data, with headings, for when the source comes back.
+      vehiclesDataRef.current = { vehicles: withHeading, selectedVehicleId, colorMode, dark: theme === "dark" };
+      return;
+    }
 
     // Glide vehicles from where they were drawn to their new positions instead of jumping.
     cancelAnimationFrame(animationRef.current);
-    const from = new Map(displayedPositionsRef.current);
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const startedAt = performance.now();
+    vehiclesDataRef.current = { vehicles: withHeading, selectedVehicleId, colorMode, dark: theme === "dark" };
 
     const frame = (now) => {
       const t = reduceMotion ? 1 : Math.min(1, (now - startedAt) / MOVE_DURATION_MS);

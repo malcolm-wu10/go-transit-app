@@ -22,3 +22,12 @@ test("lightening keeps the hue direction and ignores bad input", () => {
   assert.equal(readableOnDark(undefined), undefined);
   assert.equal(readableOnDark("not-a-colour"), "not-a-colour");
 });
+
+import { glyphColor } from "../src/lib/colors.js";
+
+test("glyph colour contrasts with the marker fill", () => {
+  assert.equal(glyphColor("#98002e"), "#ffffff", "dark red line gets a white mark");
+  assert.equal(glyphColor("#ffd34e"), "#111827", "light yellow gets a dark mark");
+  assert.equal(glyphColor("#ff2d55"), "#ffffff");
+  assert.equal(glyphColor(undefined), "#ffffff");
+});
