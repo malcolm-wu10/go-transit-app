@@ -11,6 +11,41 @@ const MAP_STYLES = {
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 };
 
+// Satellite basemap: Esri World Imagery (no API key; attribution is required) under the label layers of Carto's dark
+// vector style, so place and road names stay readable. The style is fetched once and cached.
+let satelliteStylePromise = null;
+function loadSatelliteStyle() {
+  satelliteStylePromise ??= fetch(MAP_STYLES.dark)
+    .then((r) => {
+      if (!r.ok) throw new Error(`style ${r.status}`);
+      return r.json();
+    })
+    .then((base) => ({
+      ...base,
+      sources: {
+        ...base.sources,
+        imagery: {
+          type: "raster",
+          tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+          tileSize: 256,
+          maxzoom: 19,
+          attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+        },
+      },
+      layers: [{ id: "imagery", type: "raster", source: "imagery" }, ...base.layers.filter((l) => l.type === "symbol")],
+    }))
+    .catch((err) => {
+      satelliteStylePromise = null; // allow a retry on the next toggle
+      throw err;
+    });
+  return satelliteStylePromise;
+}
+
+// The style to hand to setStyle: a URL for the normal maps, a promise of an object for satellite.
+function resolveStyle(theme, basemap) {
+  return basemap === "satellite" ? loadSatelliteStyle() : Promise.resolve(MAP_STYLES[theme] ?? MAP_STYLES.light);
+}
+
 const GTA_CENTER = [-79.42, 43.7];
 
 import { glyphColor } from "../lib/colors.js";
@@ -432,6 +467,8 @@ export default function MapView({
   pickMode,
   onPickPoint,
   theme,
+  basemap = "standard",
+  onBasemapError,
   mapLayers,
   colorMode = "line",
   followVehicleId = null,
@@ -440,7 +477,9 @@ export default function MapView({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const popupRef = useRef(null);
-  const appliedThemeRef = useRef(theme);
+  const onBasemapErrorRef = useRef(onBasemapError);
+  onBasemapErrorRef.current = onBasemapError;
+  const appliedStyleKeyRef = useRef(`${theme}|${basemap === "satellite" ? "standard" : basemap}`); // satellite is applied right after creation
   const onSelectVehicleRef = useRef(onSelectVehicle);
   const onStationActionRef = useRef(onStationAction);
 
@@ -612,9 +651,10 @@ export default function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (appliedThemeRef.current === theme) return;
+    const styleKey = `${theme}|${basemap}`;
+    if (appliedStyleKeyRef.current === styleKey) return;
 
-    appliedThemeRef.current = theme;
+    appliedStyleKeyRef.current = styleKey;
     themeRef.current = theme;
 
     const refreshAfterThemeChange = () => {
@@ -629,9 +669,20 @@ export default function MapView({
       ensureLineLabelLayer(map, themeRef.current);
     };
 
+    let cancelled = false;
     map.once("style.load", refreshAfterThemeChange);
-    map.setStyle(MAP_STYLES[theme] ?? MAP_STYLES.light, { diff: false });
-  }, [theme]);
+    resolveStyle(theme, basemap)
+      .then((style) => {
+        if (!cancelled && appliedStyleKeyRef.current === styleKey) map.setStyle(style, { diff: false });
+      })
+      .catch(() => {
+        // Satellite style could not load: fall back to the normal map.
+        if (!cancelled) onBasemapErrorRef.current?.();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [theme, basemap]);
 
   useEffect(() => {
     const map = mapRef.current;

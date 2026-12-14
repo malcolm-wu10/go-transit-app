@@ -39,6 +39,8 @@ export default function App() {
   const [filters, setFilters] = usePersistentState("go.filters", DEFAULT_FILTERS);
   const [colorMode, setColorMode] = usePersistentState("go.colorMode", "line"); // "line" | "delay"
   const [theme, setTheme] = usePersistentState("go.theme", "light"); // "light" | "dark"
+  const [basemap, setBasemap] = usePersistentState("go.basemap", "standard"); // "standard" | "satellite"
+  const satellite = basemap === "satellite";
 
   // Re-render every few seconds so "updated 12s ago" keeps counting.
   const [now, setNow] = useState(Date.now());
@@ -94,7 +96,9 @@ export default function App() {
         tripGeoJson={tripGeoJson}
         pickMode={pickMode}
         onPickPoint={handlePickPoint}
-        theme={theme}
+        theme={satellite ? "dark" : theme}
+        basemap={basemap}
+        onBasemapError={() => setBasemap("standard")}
         mapLayers={mapLayers}
         colorMode={colorMode}
         followVehicleId={followVehicle ? selectedVehicleId : null}
@@ -114,6 +118,15 @@ export default function App() {
         aria-label="Toggle light/dark map"
       >
         {theme === "light" ? "🌙 Dark" : "☀️ Light"}
+      </button>
+
+      <button
+        className="theme-toggle basemap-toggle"
+        onClick={() => setBasemap((b) => (b === "satellite" ? "standard" : "satellite"))}
+        aria-label="Toggle satellite imagery"
+        aria-pressed={satellite}
+      >
+        {satellite ? "🗺 Map" : "🛰 Satellite"}
       </button>
 
       <VehiclePanel
