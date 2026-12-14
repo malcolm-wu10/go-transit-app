@@ -10,21 +10,25 @@ const circle = (c, x, y, r) => {
   c.arc(x, y, r, 0, Math.PI * 2);
 };
 
+// Teardrop: a circle whose pointer is tangent to it, so the pointer flows smoothly out of the circle.
+const teardrop = (c, cx, cy, r, tipY) => {
+  const d = cy - tipY;
+  const theta = Math.acos(r / d);
+  const right = -Math.PI / 2 + theta;
+  const left = -Math.PI / 2 - theta + Math.PI * 2;
+  c.moveTo(cx, tipY);
+  c.lineTo(cx + r * Math.cos(right), cy + r * Math.sin(right));
+  c.arc(cx, cy, r, right, left, false);
+  c.closePath();
+};
+
 const SHAPES = {
   "veh-train-arrow": (c) => {
-    c.moveTo(24, 0);
-    c.lineTo(37, 22);
-    c.lineTo(11, 22);
-    c.closePath();
-    circle(c, 24, 31, 13);
+    teardrop(c, 24, 31, 13, 0);
   },
   "veh-train-arrow-in": () => {},
   "veh-bus-arrow": (c) => {
-    c.moveTo(24, 3);
-    c.lineTo(34, 24);
-    c.lineTo(14, 24);
-    c.closePath();
-    circle(c, 24, 33, 10);
+    teardrop(c, 24, 33, 10, 3);
   },
   "veh-bus-arrow-in": () => {},
   "veh-train-dot": (c) => circle(c, 24, 24, 13),
