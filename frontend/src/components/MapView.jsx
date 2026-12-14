@@ -25,6 +25,7 @@ const LAYER_IDS = [
   "stations-rail-layer",
   "stations-bus-layer",
   "trip-route-layer",
+  "vehicles-outline",
   "vehicles-layer",
   "vehicles-glyph",
 ];
@@ -268,6 +269,24 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
       map.getSource("vehicles").setData(vehicleCollection(vehiclesData));
     }
     registerVehicleIcons(map);
+    // The shapes are plain alpha masks, not true SDFs, so icon-halo draws nothing visible.
+    // The outline is a slightly larger white copy of the shape drawn underneath instead.
+    if (!map.getLayer("vehicles-outline")) {
+      map.addLayer({
+        id: "vehicles-outline",
+        type: "symbol",
+        source: "vehicles",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-size": ["case", ["get", "selected"], 1.75, 1.42],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+        paint: { "icon-color": "#ffffff" },
+      });
+    }
     if (!map.getLayer("vehicles-layer")) {
       map.addLayer({
         id: "vehicles-layer",
@@ -283,8 +302,7 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
         },
         paint: {
           "icon-color": ["get", "color"],
-          "icon-halo-color": "#ffffff",
-          "icon-halo-width": 1,
+
         },
       });
     }
