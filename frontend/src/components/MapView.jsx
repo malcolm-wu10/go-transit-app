@@ -284,7 +284,7 @@ function addSourcesAndLayers(map, currentTheme, vehiclesData, tripGeoJson, mapLa
         paint: {
           "icon-color": ["get", "color"],
           "icon-halo-color": "#ffffff",
-          "icon-halo-width": 2.5,
+          "icon-halo-width": 1,
         },
       });
     }
