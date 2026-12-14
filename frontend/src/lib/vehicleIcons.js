@@ -1,8 +1,8 @@
 // Vehicle marker shapes, drawn once onto canvases and registered as SDF images so MapLibre can tint them.
 // Each marker is two stacked images: the body (tinted with the line/delay colour, outlined for the basemap)
 // and a smaller inner glyph (black or white, whichever contrasts with the body colour).
-//   train: large circle with a pointer     bus: smaller circle with a pointer
-// Vehicles whose direction isn't known yet use the plain circle without the pointer.
+//   train: large round teardrop      bus: smaller rounded square with a pointer
+// Vehicles whose direction isn't known yet use the plain circle (train) or rounded square (bus) without the pointer.
 const SIZE = 48;
 
 const circle = (c, x, y, r) => {
@@ -24,16 +24,20 @@ const teardrop = (c, cx, cy, r, tipY) => {
 
 const SHAPES = {
   "veh-train-arrow": (c) => {
-    teardrop(c, 24, 31, 13, 0);
+    teardrop(c, 24, 31, 14, 0);
   },
   "veh-train-arrow-in": () => {},
   "veh-bus-arrow": (c) => {
-    teardrop(c, 24, 33, 10, 3);
+    c.roundRect(14, 24, 20, 20, 5);
+    c.moveTo(24, 4);
+    c.lineTo(34, 26);
+    c.lineTo(14, 26);
+    c.closePath();
   },
   "veh-bus-arrow-in": () => {},
-  "veh-train-dot": (c) => circle(c, 24, 24, 13),
+  "veh-train-dot": (c) => circle(c, 24, 24, 14),
   "veh-train-dot-in": () => {},
-  "veh-bus-dot": (c) => circle(c, 24, 24, 12),
+  "veh-bus-dot": (c) => c.roundRect(13, 13, 22, 22, 5),
   "veh-bus-dot-in": () => {},
 };
 
