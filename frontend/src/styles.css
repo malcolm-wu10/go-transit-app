@@ -61,6 +61,8 @@ html, body, #root {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 
+.basemap-toggle { top: 52px; }
+
 /* --- Trip planner sidebar: slides in from the right, map stays visible --- */
 
 .trip-sidebar {
