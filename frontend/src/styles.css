@@ -62,6 +62,17 @@ html, body, #root {
 }
 
 .basemap-toggle { top: 52px; }
+/* Both floating map buttons share one size, whatever their label. */
+.theme-toggle {
+  width: 104px;
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
 
 /* --- Trip planner sidebar: slides in from the right, map stays visible --- */
 
@@ -648,7 +659,7 @@ input[type="datetime-local"] {
 }
 
 /* alerts */
-.alerts-wrap { position: absolute; top: 12px; right: 112px; z-index: 9; }
+.alerts-wrap { position: absolute; top: 12px; right: 124px; z-index: 9; }
 .alerts-wrap .alerts-toggle { position: static; display: inline-flex; align-items: center; gap: 6px; }
 .alerts-count {
   background: #777; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 1px 7px;
