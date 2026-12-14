@@ -24,17 +24,17 @@ const SHAPES = {
     c.lineTo(18, 34);
   },
   "veh-bus-arrow": (c) => {
-    c.moveTo(24, 2);
-    c.lineTo(34, 20);
-    c.lineTo(14, 20);
+    c.moveTo(24, 6);
+    c.lineTo(32, 22);
+    c.lineTo(16, 22);
     c.closePath();
-    circle(c, 24, 31, 14);
+    circle(c, 24, 31, 10);
   },
-  "veh-bus-arrow-in": (c) => circle(c, 24, 31, 5.5),
+  "veh-bus-arrow-in": (c) => circle(c, 24, 31, 3.5),
   "veh-train-dot": (c) => c.roundRect(7, 7, 34, 34, 8),
   "veh-train-dot-in": (c) => c.roundRect(17, 17, 14, 14, 3),
-  "veh-bus-dot": (c) => circle(c, 24, 24, 16),
-  "veh-bus-dot-in": (c) => circle(c, 24, 24, 5.5),
+  "veh-bus-dot": (c) => circle(c, 24, 24, 12),
+  "veh-bus-dot-in": (c) => circle(c, 24, 24, 4),
 };
 
 export function vehicleIconName(isRail, heading) {
