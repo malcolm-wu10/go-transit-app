@@ -1,106 +1,95 @@
 # GO Transit Live Tracker + Trip Planner
 
-Live vehicle map (backend polls Metrolinx GTFS-RT, frontend renders
-markers + hover popups on MapLibre) and a pull-out trip-planner sidebar wired to
-proxy to a self-hosted OpenTripPlanner instance.
+A live map of GO Transit trains, buses and UP Express in the Greater Toronto Area, plus a trip planner that
+can chain up to three transfers. A Node backend polls the Metrolinx GTFS-RT feeds, and a React + MapLibre frontend
+draws everything.
 
-## What's working right now
+> **Status: on hold.** The app works end to end. I paused it to work on other projects, so the list under
+> [Known limits](#known-limits) is the place to pick it back up.
 
-- Backend decodes GTFS-RT protobuf and pushes vehicle positions over WebSocket.
-- **Runs with mock data out of the box** — no API key needed to see it move.
-- Real vector basemap (Carto's free positron/dark-matter styles, no key) showing
-  actual GTA streets/geography, with **light/dark toggle** (top-right button) and
-  all 7 GO rail lines + UP Express drawn on top (see note below on accuracy).
-- Frontend map renders live vehicles, colored by line, with hover info (route,
-  delay, status) and a trip-planner sidebar that slides in/out over the map.
-- Origin/destination fields are a **searchable autocomplete** over GO stations
-  and major bus terminals — type a few letters, pick from the dropdown. "or
-  click a point on the map" underneath still works for anywhere not in that
-  list.
-- Click "Plan a trip", set origin/destination, pick depart-at or arrive-by,
-  choose Any, Rail, or Bus, and hit "Find fastest trip". When OTP is running,
-  `/api/plan` returns its full multimodal itineraries. If OTP is unavailable,
-  the backend uses the checked-in static GO GTFS schedule and returns exact
-  direct train-only or bus-only scheduled trips instead of invented mock routes.
+## Features
 
-## What still needed to do
+**Live map**
+- Live vehicle positions over WebSocket, from the Metrolinx GTFS-RT feeds (GO and UP Express). The backend serves mock
+  vehicles if no API key is set, so it still runs without one.
+- Each vehicle is a circle-with-pointer marker that points the way it is heading: trains are round and coloured by line,
+  buses are smaller grey rounded squares. A vehicle that has not moved yet shows without a pointer.
+  (Metrolinx reports a heading of 0 for everything, so direction is worked out from movement between updates.)
+- Click a vehicle for its route, delay, status and next stops. Click a station for departures.
+- Colour by line or by delay, filter by line, hide trains or buses, and a delayed-only mode.
+- Service alerts panel, and a live "updated Ns ago" indicator.
+- Basemaps: light, dark, and satellite (Esri World Imagery with Carto labels). Your choice is remembered.
 
-### 1. Get a Metrolinx GO API key (for real live data)
+**Trip planner**
+- Searchable origin and destination (stations and bus terminals), or click any point on the map.
+- Depart-at or arrive-by, with rail-only, bus-only or any mode.
+- A multi-transfer router (up to 3 transfers) over the static GTFS data. Walking is shown as a distance and costs no time.
+  Waiting at transfers is counted, with a 2-minute minimum.
+- Custom map points snap to the nearest stops with service (rail within 5 km, bus within 2 km).
+- Optionally use a self-hosted OpenTripPlanner instead (`PLANNER=otp`, see below).
 
-**Update** Received Metrolinx API on 2026-09-18, and will be updating the project soon
+## Run it locally
 
-1. Go to the GO API Registration page and create an account.
-2. Once approved, you'll get an API key and the actual GTFS-RT endpoint URLs
-   for your account (VehiclePositions / TripUpdates / ServiceAlerts).
-3. Copy `backend/.env.example` to `backend/.env` and fill in `GO_API_KEY` and
-   the feed URLs.
-4. Also download the GO Transit static GTFS zip from the GO Transit developer
-   page — you'll need it for OTP (step 2) and eventually for building a
-   stops/routes picker in the UI instead of raw lat/lon clicking.
-5. Once 1 - 4 are finished complete testing on backend map routing and frontend visuals (currently awaiting API key from Metrolinx)
-
-Until you have the key, the backend automatically serves mock vehicles so you
-can keep building the UI. The static GTFS files in `data/gtfs/go` and
-`data/gtfs/up` are also used for schedule-based trip planning.
-
-### 2. Stand up OpenTripPlanner for trip planning
-
-OTP needs (a) the GTFS static feed and (b) an OpenStreetMap extract for the
-region, and runs as a small Java service:
+You need Node 18 or newer.
 
 ```bash
-mkdir otp && cd otp
-# GTFS static feed you downloaded from gotransit.com
-cp /path/to/go-transit-gtfs.zip .
-# OSM extract for southern Ontario (Geofabrik)
-curl -O https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf
-
-curl -LO https://repo1.maven.org/maven2/org/opentripplanner/otp/2.5.0/otp-2.5.0-shaded.jar
-
-java -Xmx4G -jar otp-2.5.0-shaded.jar --build --save .
-java -Xmx4G -jar otp-2.5.0-shaded.jar --load .
-```
-
-That last command serves a REST API at `http://localhost:8080/otp/routers/default`.
-Set `OTP_URL` in `backend/.env` to that (it's already the default), restart the
-backend, and `/api/plan` will use OTP's full walking and transfer-aware
-itineraries. If OTP is stopped, direct schedule results continue to work from
-the static GTFS snapshot.
-
-Note: OTP needs real memory (4GB+) and a few minutes to build the graph the
-first time. Do this on your dev machine or a small VM, not in a constrained
-sandbox.
-
-### 3. Run it
-
-```bash
-# terminal 1
+# terminal 1: backend (http://localhost:4000)
 cd backend && npm install && npm run dev
 
-# terminal 2
+# terminal 2: frontend (http://localhost:5173)
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173.
+Tests: `npm test` inside `backend` or `frontend`.
 
-## Known shortcuts taken
+### Live data (Metrolinx API key)
 
-- **Map and search data is a static snapshot.** `scripts/parse-gtfs.js` reads
-  the GTFS feeds in `data/gtfs/go` and `data/gtfs/up` and writes
-  `frontend/src/data/generated/stops.json` (stops for the search bar and map)
-  and `lines.json` (line geometry from `shapes.txt`, colors from `routes.txt`).
-  Re-run it with `node scripts/parse-gtfs.js` whenever you download a newer GTFS feed.
-- **Free Carto basemap** (positron / dark-matter, no key). Fine for development;
-  check Carto's usage terms or swap for a keyed provider (MapTiler, Stadia
-  Maps, etc.) before shipping.
-- **No auth/rate-limiting** on the backend yet — add before deploying publicly,
-  since you're the one holding the Metrolinx API key.
+1. Register for a key on the [GO API registration page](https://api.openmetrolinx.com/OpenDataAPI/).
+2. Copy `backend/.env.example` to `backend/.env` and set `GO_API_KEY`. The feed URLs are already filled in.
+3. Restart the backend.
 
-## Future improvements
+`backend/.env` is gitignored. Never commit a real key.
 
-1. Swap raw lat/lon picking for a real stop search (needs GTFS static loaded
-   into a small SQLite/Postgres table, or just parsed in memory for an MVP).
-2. Decode OTP's real polylines instead of straight lines.
-3. Vehicle detail panel: click a vehicle to pin its full trip (all upcoming
-   stops + delays), not just the hover popup.
-4. Persist/replay: log vehicle positions so you can scrub back in time later.
+### Static schedule data
+
+The trip planner and station search use the GTFS snapshots in `data/gtfs/go` and `data/gtfs/up`. Rebuild the generated
+map data after replacing them:
+
+```bash
+node scripts/parse-gtfs.js
+```
+
+### Optional: OpenTripPlanner
+
+Set `PLANNER=otp` and `OTP_URL` in `backend/.env` to send trip requests to a self-hosted OpenTripPlanner 2.5 instead
+of the built-in router. OTP needs the GTFS zips, an Ontario OSM extract and 4 GB+ of memory. The `otp/` folder holds a
+prebuilt graph for it.
+
+## Known limits
+
+- **The static GO schedule has expired** (it ends 2026-11-27). The router falls back to the nearest same-weekday service
+  and shows a notice. Download a fresh GTFS zip and re-run `scripts/parse-gtfs.js`.
+- **Buses are all one colour.** Bus routes have no brand colours in the data yet.
+- **Walking has no time**, by design, and there are no walking directions.
+- **Free map services.** Carto and Esri are fine for development, but check their usage terms or switch to a keyed provider
+  before a public launch.
+- **No authentication or rate limiting** on the backend. Add both before deploying it publicly, since it holds your API key.
+- `otp/graph.obj` (about 29 MB) is tracked in git and would be better handled outside the repo.
+- Map popups can sit behind the sidebar in a narrow window.
+
+## Ideas for later
+
+- A departures board per station.
+- Per-route bus colours.
+- Walking time and directions in the planner.
+- Record vehicle positions so you can scrub back in time.
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `backend/` | Express + WebSocket server, GTFS-RT polling, router (`services/transitRouter.js`), `/api/plan` |
+| `frontend/` | React + Vite + MapLibre app |
+| `data/gtfs/` | Static GTFS for GO and UP Express |
+| `scripts/` | `parse-gtfs.js` builds the frontend map data |
+| `otp/` | Optional OpenTripPlanner graph and config |
